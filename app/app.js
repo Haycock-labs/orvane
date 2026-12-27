@@ -44,7 +44,7 @@
   const APP = {
     name: 'Hivora',
     tagline: 'Your Life, Better Organised.',
-    version: '0.100.6',
+    version: '0.101.0',
     stage: 3,
     storageKey: 'daymate:v1',          // anonymous / signed-out data (unchanged from Part 1)
     userKeyPrefix: 'daymate:u:',       // per-user cache once signed in
@@ -348,7 +348,9 @@
   const cleanText = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
   const cleanMultiline = (s, max) => String(s ?? '').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
 
-  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  // 0.101.0: the Android app (Capacitor) counts as installed, so no Install Hivora rows or nudges there
+  const isNativeApp = () => { try { const C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform()); } catch (_) { return false; } };
+  const isStandalone = () => isNativeApp() || window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   /* ======================================================================
@@ -2305,6 +2307,7 @@
   }
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
+    if (isNativeApp()) return;   // 0.101.0: the Android app's files are in the APK; it updates through the store, not a service worker
     const secure = window.location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secure) return;
     const hadController = !!navigator.serviceWorker.controller;

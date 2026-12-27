@@ -1,6 +1,7 @@
 // "What's new": after an update, show a short summary once. Also the single list shown in Settings > Help & About.
 // To add a release: put a new entry FIRST in NOTES (version must equal APP.version) with 1-3 short plain lines.
 export const NOTES = [
+  { v: '0.101.0', title: 'Getting ready for Android', lines: ['Behind the scenes: Hivora can now be built as an Android app for testing. Nothing changes on the web or iPhone.'] },
   { v: '0.100.6', title: 'Gifted Premium', lines: ['Hivora can now give someone Premium for a set time. If you’re given it, Settings shows when it ends.'] },
   { v: '0.100.5', title: 'Shopping fixed', lines: ['Fixed: opening Hivora on In the kitchen left Shopping blank with buttons that didn’t work.'] },
   { v: '0.100.4', title: 'Shopping understands amounts', lines: ['Type "Oreos 2 packs", "two packs of Oreos" or "bananas 3" and the amount is added for you.'] },

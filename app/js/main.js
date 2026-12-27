@@ -41,6 +41,7 @@ import { initNudges } from './nudge.js';
 import { initReceipt } from './receipt.js';
 import { initStock } from './stock.js';
 import { initDuplicates } from './duplicates.js';
+import { initNative } from './native.js';
 
 const ready = () => (window.DAYMATE ? Promise.resolve(window.DAYMATE)
   : new Promise((resolve) => window.addEventListener('daymate:ready', () => resolve(window.DAYMATE), { once: true })));
@@ -77,6 +78,7 @@ ready().then((DM) => {
   try { initReceipt(DM); } catch (err) { console.error('[Hivora] Receipt scan failed to start:', err); }   // 0.99.2
   try { initStock(DM); } catch (err) { console.error('[Hivora] Kitchen stock failed to start:', err); }   // 0.99.4
   try { initDuplicates(DM); } catch (err) { console.error('[Hivora] Find duplicates failed to start:', err); }   // 0.100.3
+  try { initNative(DM); } catch (err) { console.error('[Hivora] Android app setup failed:', err); }   // 0.101.0 (only inside the Android app)
   try { initQuickAdd(DM); } catch (err) { console.error('[Hivora] Quick Add failed to start:', err); }
   try { initHomeWidgets(DM); } catch (err) { console.error('[Hivora] Home dashboard layout failed to start:', err); }
   try { initPageWidgets(DM); } catch (err) { console.error('[Hivora] Page layouts failed to start:', err); }
