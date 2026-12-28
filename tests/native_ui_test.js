@@ -43,15 +43,24 @@ const go = async (page, h) => { await page.evaluate((h) => { location.hash = h; 
     if (link) { await link.click(); await page.waitForTimeout(200); }
     const opened = await page.evaluate(() => window.__opened);
     ok('Android: a link to the website’s privacy/terms page opens https://hivora.uk/… in the browser', !!link && opened.length === 1 && /^https:\/\/hivora\.uk\/(privacy|terms)\.html/.test(opened[0]), JSON.stringify(opened));
-    // back button
+    // back button / edge swipe (0.101.1): never changes page
     await go(page, '#/home'); await go(page, '#/money');
     await page.evaluate(() => DAYMATE.Modal.open('m-task')); await page.waitForTimeout(250);
     await page.evaluate(() => window.__back()); await page.waitForTimeout(300);
     ok('Android back: closes the open sheet first, stays on Money', !(await page.evaluate(() => DAYMATE.Modal.top())) && await page.evaluate(() => location.hash) === '#/money');
-    await page.evaluate(() => window.__back()); await page.waitForTimeout(400);
-    ok('Android back: then goes back a page (Money → Home)', (await page.evaluate(() => location.hash)) === '#/home', await page.evaluate(() => location.hash));
-    await page.evaluate(() => window.__back()); await page.waitForTimeout(200);
-    ok('Android back: on Home it leaves the app', (await page.evaluate(() => window.__exited)) === 1);
+    await page.evaluate(() => window.__back()); await page.waitForTimeout(300);
+    ok('Android back, nothing open, Orb style: stays on Money (no page change)', (await page.evaluate(() => location.hash)) === '#/money' && (await page.evaluate(() => window.__exited)) === 0);
+    // Menu navigation style: back / left-edge swipe opens the menu, then closes it
+    await page.evaluate(() => { const b = document.querySelector('[data-action="nav-style"][data-v="menu"]'); if (b) b.click(); else { document.body.classList.add('nav-menu'); } });
+    await go(page, '#/more/navigation'); await page.evaluate(() => { const b = document.querySelector('[data-action="nav-style"][data-v="menu"]'); if (b) b.click(); }); await go(page, '#/money');
+    await page.evaluate(() => window.__back()); await page.waitForTimeout(300);
+    ok('Android back, Menu style: opens the menu, stays on Money', await page.evaluate(() => document.body.classList.contains('navdrawer-open')) && (await page.evaluate(() => location.hash)) === '#/money');
+    await page.evaluate(() => window.__back()); await page.waitForTimeout(300);
+    ok('Android back again: closes the menu', !(await page.evaluate(() => document.body.classList.contains('navdrawer-open'))) && (await page.evaluate(() => location.hash)) === '#/money');
+    // notifications say "coming soon", not "this browser"
+    await page.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'open-notify-prefs'; document.body.appendChild(b); b.click(); }); await page.waitForTimeout(700);
+    const np = await page.evaluate(() => (document.querySelector('#notifyBody') || document.body).textContent);
+    ok('Android: notifications say "Coming soon in the Android app", not "this browser"', /Coming soon in the Android app/.test(np) && !/This browser can/.test(np), np.slice(0, 200));
     ok('Android: no page errors', !errs.length, errs.join(' | '));
     await ctx.close();
   }

@@ -158,6 +158,7 @@ export function initNotifications(DM) {
     const premium = Account.getPlan() === 'premium';
     const msg = {
       'ios-install': { t: 'Add Hivora to your Home Screen first', d: 'On iPhone and iPad, notifications only work for apps added to the Home Screen. Tap Share, then “Add to Home Screen”, open Hivora from there, and come back here to turn notifications on.', btn: 'Show me how', act: 'install-app' },
+      native: { t: 'Coming soon in the Android app', d: 'Phone notifications aren’t in this test version of the Android app yet. Reminders still show in Hivora’s notification bell, and phone notifications work at hivora.uk/app in Chrome.' },   // 0.101.1
       unsupported: { t: 'Not supported in this browser', d: 'This browser can’t receive phone notifications from Hivora. Try Chrome or Edge on Android or desktop, or Safari on an iPhone with Hivora added to the Home Screen.' },
       unconfigured: { t: 'Not set up yet', d: 'Phone notifications need the Web Push key in js/config.js. SETUP.md explains how to add it.' },
       'signed-out': { t: 'Sign in to get phone notifications', d: 'Phone notifications are scheduled on Hivora’s server for your account, so you’ll need to sign in first.', btn: 'Sign in', act: 'open-auth' },

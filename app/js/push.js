@@ -6,6 +6,7 @@
    except a silent re-registration for people who already opted in.
    The server (Supabase Edge Function + pg_cron) does the scheduling and sending.
    ========================================================================== */
+import { isNative } from './native.js';
 import { CONFIG } from './config.js';
 import { session } from './session.js';
 
@@ -16,9 +17,10 @@ const b64ToU8 = (b64) => {
 };
 const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
 
-/** state: unsupported | ios-install | unconfigured | signed-out | denied | off | on */
+/** state: native | unsupported | ios-install | unconfigured | signed-out | denied | off | on */
 export async function getStatus(DM) {
   const { isIOS, isStandalone } = DM.helpers;
+  if (isNative()) return { state: 'native' };                               // 0.101.1 Android app: needs Firebase push (not built yet)
   if (isIOS() && !isStandalone()) return { state: 'ios-install' };            // iPhone only offers web push to Home Screen apps
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { state: 'unsupported' };
   if (!CONFIG.vapidPublicKey) return { state: 'unconfigured' };

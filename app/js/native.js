@@ -5,7 +5,7 @@
    - No service worker and no "Check for updates" / "Install Hivora": the APK updates as a whole (app.js checks isNative()).
    - Links to the website's own pages (../privacy.html, ../terms.html, ../display/) open https://hivora.uk/… in the
      phone's browser, because those pages aren't in the APK.
-   - The Android back button: closes the open sheet, else goes back a page, else leaves the app (like any Android app).
+   - Android back (button or edge swipe): closes the open sheet or menu, else opens the menu; it never changes page.
    Capacitor puts window.Capacitor on the page before any script runs; plugins are reached through Capacitor.Plugins,
    so the web app still needs no build step.
    ========================================================================== */
@@ -35,15 +35,19 @@ export function initNative(DM) {
     e.preventDefault(); window.open(url, '_blank');
   }, true);
 
-  // Android back button
-  if (App && App.addListener) {
-    App.addListener('backButton', () => {
-      const top = DM.Modal && DM.Modal.top && DM.Modal.top();
-      if (top) { DM.Modal.close(top); return; }
-      const h = (location.hash || '').replace(/^#\/?/, '');
-      if (h && h !== 'home') { if (history.length > 1) history.back(); else location.hash = '#/home'; return; }
-      App.exitApp();
-    });
-  }
+  // Android back (the button, or swiping in from the screen edge, which Android always turns into "back").
+  // 0.101.1: the edge swipe is also how Hivora's menu opens, so back never changes page: it closes what's open,
+  // otherwise opens the menu (Menu navigation style) or does nothing. Leave the app with Android's Home gesture.
+  if (App && App.addListener) App.addListener('backButton', () => onBack(DM));
   return true;
 }
+
+/** What Android back does. → 'sheet' | 'menu-close' | 'menu-open' | 'none' (exported for tests) */
+export function onBack(DM) {
+  const top = DM.Modal && DM.Modal.top && DM.Modal.top();
+  if (top) { DM.Modal.close(top); return 'sheet'; }
+  if (document.body.classList.contains('navdrawer-open')) { const c = document.querySelector('[data-nav-close]'); if (c) c.click(); return 'menu-close'; }
+  if (document.body.classList.contains('nav-menu')) { const b = document.getElementById('navMenuBtn'); if (b) { b.click(); return 'menu-open'; } }
+  return 'none';
+}
+
