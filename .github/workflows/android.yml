@@ -6,7 +6,7 @@ name: Android test APK
 on:
   workflow_dispatch:          # the "Run workflow" button in the Actions tab
   push:
-    branches: [feature/android]
+    branches: [main, feature/android]   # after merging, every change to main (= hivora.uk) also makes a new test APK
     paths: ['app/**', 'android/**', 'capacitor.config.json', 'package.json', 'package-lock.json', '.github/workflows/android.yml']
 
 permissions:
