@@ -156,7 +156,7 @@ export function initSetup(DM) {
         const s = await push.getStatus(DM);
         if (s && s.state === 'ios-install') picks.pushState = 'ios-install';
         else if (s && s.state === 'signed-out') picks.pushState = 'signedout';
-        else if (s && (s.state === 'unsupported' || s.state === 'unconfigured')) picks.pushState = 'error';
+        else if (s && (s.state === 'unsupported' || s.state === 'unconfigured' || s.state === 'native')) picks.pushState = 'error';
         else { const r = await push.enable(DM); picks.pushState = r.ok ? 'on' : r.reason === 'denied' ? 'denied' : 'off'; }
       } catch (_) { picks.pushState = 'error'; }
     } else return;

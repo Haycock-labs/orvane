@@ -3833,3 +3833,6 @@ html.su-open, html.su-open body { overflow: hidden; }
 .adm-gifts li > span { flex: 1; min-width: 0; }
 .adm-gifts strong { display: block; overflow-wrap: anywhere; }
 .adm-gifts small { color: var(--muted); font-size: calc(13 * var(--fpx)); }
+
+/* ---------- 0.101.0 Android app (Capacitor, js/native.js): it updates through the store ---------- */
+html.is-native [data-action="check-updates"], html.is-native [data-action="install-app"], html.is-native #installNudge { display: none !important; }

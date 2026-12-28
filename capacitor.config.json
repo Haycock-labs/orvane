@@ -1,0 +1,18 @@
+{
+  "appId": "uk.hivora.app",
+  "appName": "Hivora",
+  "webDir": "app",
+  "backgroundColor": "#0b1530",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 0 }
+  }
+}
