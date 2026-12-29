@@ -25,6 +25,9 @@ android {
     }
     // TEST builds only: one fixed key in the repo so every test APK can update the last one.
     // It is NOT a secret and is never used for Google Play (Play signing uses a key kept only in GitHub secrets).
+    // 0.103.0 Google Play builds (.aab): signed with the upload key, which exists only in GitHub secrets. The workflow
+    // decodes it to a file for the build and passes the passwords as environment variables. Never in the repo.
+    def uploadKey = System.getenv("HIVORA_UPLOAD_KEYSTORE_FILE")
     signingConfigs {
         testKey {
             storeFile file("../test-signing.keystore")
@@ -32,14 +35,24 @@ android {
             keyAlias "hivoratest"
             keyPassword "android"
         }
+        if (uploadKey) {
+            upload {
+                storeFile file(uploadKey)
+                storePassword System.getenv("HIVORA_UPLOAD_STORE_PASSWORD")
+                keyAlias System.getenv("HIVORA_UPLOAD_KEY_ALIAS")
+                keyPassword System.getenv("HIVORA_UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.testKey
         }
         release {
-            minifyEnabled true
+            // Off, like Capacitor's own template: shrinking can strip plugin classes the web side calls by name.
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (uploadKey) signingConfig signingConfigs.upload
         }
     }
 }
