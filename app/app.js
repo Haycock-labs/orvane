@@ -44,7 +44,7 @@
   const APP = {
     name: 'Hivora',
     tagline: 'Your Life, Better Organised.',
-    version: '0.101.1',
+    version: '0.101.2',
     stage: 3,
     storageKey: 'daymate:v1',          // anonymous / signed-out data (unchanged from Part 1)
     userKeyPrefix: 'daymate:u:',       // per-user cache once signed in
@@ -2034,6 +2034,9 @@
       </ol>
       <p class="fine">Safari on Mac: File, then Add to Dock. Firefox doesn’t install web apps, but Hivora works in a tab.</p>`)
       + (deferredInstall ? '<p><button type="button" class="btn btn--primary" data-action="install-app">Install Hivora now</button></p>' : '');
+    if (android && !isNativeApp()) {   // 0.101.2: the Android app is the better way on Android
+      $('#installBody').insertAdjacentHTML('afterbegin', `<div class="apk-help"><p><strong>New: Hivora for Android.</strong> Get the app: same account, all your things.</p><a class="btn btn--primary btn--sm" href="../android.html">Get the Android app</a></div><p class="fine">Or add the web app to your Home Screen:</p>`);
+    }
     Modal.open('m-install');
   }
 
@@ -2059,7 +2062,22 @@
       + `<button type="button" class="icon-btn" data-action="install-nudge-close" aria-label="Not now">${icon('x')}</button>`;
     document.body.appendChild(el);
   }
-  function noteRouteForNudge() { routesSeen.add(ui.route); if (routesSeen.size >= 3) setTimeout(showInstallNudge, 1500); }
+  /* 0.101.2: in Chrome on an Android phone (not the Android app), a one-off nudge to get the Android app instead.
+     Its own key, so people who dismissed "Install Hivora" still hear about the app once; shown even in the installed web app. */
+  const APK_NUDGE_KEY = 'hivora:apkNudge';
+  const isAndroidWeb = () => /Android/i.test(navigator.userAgent || '') && !isNativeApp();
+  function showApkNudge() {
+    if (document.getElementById('installNudge')) return;
+    try { if (localStorage.getItem(APK_NUDGE_KEY)) return; } catch (_) { return; }
+    const gate = document.getElementById('authGate'); if ((gate && !gate.hidden) || document.querySelector('.modal:not([hidden])')) return;
+    const el = document.createElement('div'); el.className = 'install-nudge install-nudge--apk'; el.id = 'installNudge'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Hivora for Android');
+    el.innerHTML = `<span class="install-nudge__ic" aria-hidden="true">${icon('download')}</span><span class="install-nudge__txt"><strong>Hivora for Android is here</strong><small>Get the app: same account, all your things.</small></span>`
+      + '<a class="btn btn--primary btn--sm" href="../android.html" data-action="apk-nudge-go">Get it</a>'
+      + `<button type="button" class="icon-btn" data-action="apk-nudge-close" aria-label="Not now">${icon('x')}</button>`;
+    document.body.appendChild(el);
+  }
+  const hideApkNudge = () => { const el = document.getElementById('installNudge'); if (el) el.remove(); try { localStorage.setItem(APK_NUDGE_KEY, String(Date.now())); } catch (_) { /* ignore */ } };
+  function noteRouteForNudge() { routesSeen.add(ui.route); if (routesSeen.size >= 3) setTimeout(isAndroidWeb() ? showApkNudge : showInstallNudge, 1500); }
 
   /* Things the public website asked for (see the top of this file). */
   function runIntents() {
@@ -2187,6 +2205,8 @@
 
     'install-nudge-go':    () => { hideInstallNudge(true); actions['install-app'](); },
     'install-nudge-close': () => hideInstallNudge(true),
+    'apk-nudge-go':        () => hideApkNudge(),       // the link itself opens hivora.uk/android.html
+    'apk-nudge-close':     () => hideApkNudge(),
     'save-nudge-later': () => { try { localStorage.setItem(SAVE_SNOOZE_KEY, String(Date.now())); } catch (_) { /* ignore */ } renderSaveNudge(); },
 
     'close-modal':     (el) => { const m = el.closest('.modal'); if (m) Modal.close(m.id); },

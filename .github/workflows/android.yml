@@ -53,6 +53,7 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Hivora-test.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Hivora.apk"   # the name hivora.uk/android.html links to
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Keep a copy with this run
@@ -66,6 +67,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-test --yes --cleanup-tag || true
-          gh release create android-test Hivora-test.apk --prerelease --target "$GITHUB_SHA" \
+          gh release create android-test Hivora.apk Hivora-test.apk --prerelease --target "$GITHUB_SHA" \
             --title "Android test build (Hivora $VERSION, build $GITHUB_RUN_NUMBER)" \
-            --notes "Test APK for Android phones, built from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Tap Hivora-test.apk to download, then open it to install. Not for Google Play."
+            --notes "Test APK for Android phones, built from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Download page: https://hivora.uk/android.html. Tap Hivora.apk to download, then open it to install. Not from Google Play yet."

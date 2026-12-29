@@ -159,3 +159,17 @@ p { margin: 0; }
 @media (hover: hover) { .phone { transition: transform .4s ease; } .phone:hover { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .phone:hover { transform: none; } }
 @media (max-width: 380px) { .tabs button { padding: 0 14px; font-size: 15px; } }
+
+/* ---------- Android app (early access) ---------- */
+.apk-banner { display: block; padding: 10px 16px; text-align: center; font-size: 15px; line-height: 1.35; color: #fff; text-decoration: none; background: linear-gradient(90deg, #2563eb, #6d5efc); }
+.apk-banner strong { white-space: nowrap; }
+.apk-banner:hover strong, .apk-banner:focus-visible strong { text-decoration: underline; }
+.apk-banner:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+.apk-banner__new { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, .22); font-size: 12px; font-weight: 800; letter-spacing: .04em; vertical-align: 1px; }
+.hero__android { display: inline-flex; align-items: center; gap: 12px; margin: 18px 0 4px; padding: 12px 18px 12px 14px; border-radius: 16px; border: 1px solid rgba(61, 220, 151, .45); background: rgba(61, 220, 151, .1); color: inherit; text-decoration: none; }
+.hero__android svg { width: 26px; height: 26px; flex: none; fill: none; stroke: #3ddc97; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.hero__android strong { display: block; font-size: 17px; }
+.hero__android small { display: block; opacity: .75; font-size: 13px; }
+.hero__android:hover, .hero__android:focus-visible { background: rgba(61, 220, 151, .18); }
+.apk-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 16px 18px; border-radius: 16px; border: 1px solid rgba(61, 220, 151, .45); background: rgba(61, 220, 151, .08); }
+.apk-card p { margin: 0; flex: 1 1 260px; }

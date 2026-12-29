@@ -73,7 +73,7 @@ const STANDALONE = () => { const mm = window.matchMedia.bind(window); window.mat
     // install tabs
     await page.click('#tab-android'); ok('install tabs switch (Android)', await page.isVisible('#panel-android') && !(await page.isVisible('#panel-ios')) && (await page.getAttribute('#tab-android', 'aria-selected')) === 'true');
     await page.click('#tab-desktop'); ok('install tabs switch (Desktop)', await page.isVisible('#panel-desktop'));
-    ok('install button hands over to the app', (await page.getAttribute('#install .btn--primary', 'href')) === 'app/?install=1');
+    ok('install button hands over to the app', (await page.getAttribute('#install p.center .btn--primary', 'href')) === 'app/?install=1');
     await ctx.close(); }
 
   { const { ctx, page, errors } = await open({ viewport: { width: 320, height: 640 } });
