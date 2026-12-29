@@ -29,7 +29,13 @@ export function configProblem() {
 export const isConfigured = () => configProblem() === '';
 
 /** Where Supabase should send people after email links (works on GitHub Pages sub-paths). */
-export const redirectUrl = () => `${window.location.origin}${window.location.pathname}`;
+// 0.103.0: inside the Android app the page is https://localhost/, which means nothing in an email, so links go to
+// hivora.uk/app/. With App Links that opens the app again (js/native.js); without it, the website signs them in.
+export const NATIVE_REDIRECT = 'https://hivora.uk/app/';
+export const redirectUrl = () => {
+  try { const C = window.Capacitor; if (C && typeof C.isNativePlatform === 'function' && C.isNativePlatform()) return NATIVE_REDIRECT; } catch (_) { /* web */ }
+  return `${window.location.origin}${window.location.pathname}`;
+};
 
 let clientPromise = null;
 export function getClient() {

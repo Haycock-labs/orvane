@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "uk.hivora.app",
+      "sha256_cert_fingerprints": [
+        "59:F0:55:85:00:B3:88:D5:36:6F:98:32:70:2D:FF:F8:2D:EE:FF:90:85:AD:2E:B1:80:F7:B4:0D:95:77:8A:62"
+      ]
+    }
+  }
+]

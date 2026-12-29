@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@capacitor/local-notifications": "^9.0.1",
-    "@capacitor/push-notifications": "^9.0.3"
+    "@capacitor/push-notifications": "^9.0.3",
+    "@revenuecat/purchases-capacitor": "^15.5.2"
   }
 }

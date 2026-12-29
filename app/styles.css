@@ -3836,6 +3836,7 @@ html.su-open, html.su-open body { overflow: hidden; }
 
 /* ---------- 0.101.0 Android app (Capacitor, js/native.js): it updates through the store ---------- */
 html.is-native [data-action="check-updates"], html.is-native [data-action="install-app"], html.is-native #installNudge { display: none !important; }
+html.is-native a[href^="https://maps.apple.com/"] { display: none !important; }   /* 0.103.0: no Apple Maps on Android */
 
 /* ---------- 0.101.2 Hivora for Android (Chrome on Android phones) ---------- */
 .install-nudge--apk { border-color: rgba(61, 220, 151, 0.5); }

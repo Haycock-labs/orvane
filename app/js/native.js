@@ -39,8 +39,33 @@ export function initNative(DM) {
   // 0.101.1: the edge swipe is also how Hivora's menu opens, so back never changes page: it closes what's open,
   // otherwise opens the menu (Menu navigation style) or does nothing. Leave the app with Android's Home gesture.
   if (App && App.addListener) App.addListener('backButton', () => onBack(DM));
+  initAppLinks(App);
   initNativePush();
   return true;
+}
+
+/* 0.103.0 App Links: a https://hivora.uk/app/… link (an email link, a shared link) opens the app instead of the browser
+   (android/…/AndroidManifest.xml + /.well-known/assetlinks.json). It goes to the same place in the app. */
+/** 'https://hivora.uk/app/?token_hash=x&type=email#/money' → { search: '?token_hash=…', hash: '#/money' }; not ours → null. */
+export function appLinkTarget(url) {
+  let u; try { u = new URL(String(url || '')); } catch (_) { return null; }
+  if (u.protocol !== 'https:' || !/^(www\.)?hivora\.uk$/i.test(u.hostname) || !/^\/app(\/|\/index\.html)?$/.test(u.pathname)) return null;
+  const hash = /^#\/[A-Za-z0-9/_-]{0,80}$/.test(u.hash) ? u.hash : (/^#(error|error_code|error_description)=/.test(u.hash) ? u.hash : '');
+  return { search: u.search.length > 1 ? u.search : '', hash };
+}
+const LINK_DONE = 'hivora:appLinkDone';
+function openAppLink(url) {
+  const t = appLinkTarget(url); if (!t) return;
+  if (!t.search) { if (t.hash) location.hash = t.hash; return; }
+  // A sign-in link (?token_hash=…) is read when the app starts, so start it again with the link's address. Once only:
+  // after the restart Android still reports the same launch link.
+  try { if (sessionStorage.getItem(LINK_DONE) === url) return; sessionStorage.setItem(LINK_DONE, url); } catch (_) { /* go anyway */ }
+  location.replace(`${location.origin}/${t.search}${t.hash}`);
+}
+function initAppLinks(App) {
+  if (!App) return;
+  try { if (App.addListener) App.addListener('appUrlOpen', (e) => openAppLink(e && e.url)); } catch (_) { /* ignore */ }
+  try { if (App.getLaunchUrl) Promise.resolve(App.getLaunchUrl()).then((r) => { if (r && r.url) openAppLink(r.url); }).catch(() => {}); } catch (_) { /* ignore */ }
 }
 
 /** Android route for a notification's url ('./#/notifications' → '#/notifications'); anything else → ''. */

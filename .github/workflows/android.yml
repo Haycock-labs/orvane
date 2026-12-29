@@ -1,8 +1,9 @@
 name: Android test APK
 
 # Builds a test APK of Hivora for Android and puts it on the "Android test build" release page, ready to download and
-# install on a phone (tools/android-build.md). Uses no secrets: the test key in android/ is only for test builds and is
-# never used for Google Play. Does not publish anything to Google Play.
+# install on a phone (tools/android-build.md). The test key in android/ is only for test builds and is never used for
+# Google Play. When the upload key is in GitHub secrets it also makes a signed .aab for Google Play, kept with the run.
+# Does not publish anything to Google Play.
 on:
   workflow_dispatch:          # the "Run workflow" button in the Actions tab
   push:
@@ -20,6 +21,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      HAS_UPLOAD_KEY: ${{ secrets.HIVORA_UPLOAD_KEYSTORE != '' && 'yes' || 'no' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -55,6 +58,31 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Hivora-test.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Hivora.apk"   # the name hivora.uk/android.html links to
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      # 0.103.0 Google Play: a signed .aab, only when the upload key is in GitHub secrets (tools/android-build.md).
+      # Without the secrets this step is skipped and nothing else changes.
+      - name: Build the Google Play bundle (.aab)
+        if: env.HAS_UPLOAD_KEY == 'yes'
+        working-directory: android
+        env:
+          UPLOAD_KEYSTORE_B64: ${{ secrets.HIVORA_UPLOAD_KEYSTORE }}
+          HIVORA_UPLOAD_STORE_PASSWORD: ${{ secrets.HIVORA_UPLOAD_STORE_PASSWORD }}
+          HIVORA_UPLOAD_KEY_ALIAS: ${{ secrets.HIVORA_UPLOAD_KEY_ALIAS }}
+          HIVORA_UPLOAD_KEY_PASSWORD: ${{ secrets.HIVORA_UPLOAD_KEY_PASSWORD }}
+        run: |
+          export HIVORA_VERSION="$VERSION"
+          export HIVORA_UPLOAD_KEYSTORE_FILE="$RUNNER_TEMP/upload.keystore"
+          echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$HIVORA_UPLOAD_KEYSTORE_FILE"
+          ./gradlew --no-daemon bundleRelease
+          rm -f "$HIVORA_UPLOAD_KEYSTORE_FILE"
+          cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/Hivora-$VERSION-build$GITHUB_RUN_NUMBER.aab"
+
+      - name: Keep the Google Play bundle with this run (download from this run's page, upload it in Play Console)
+        if: env.HAS_UPLOAD_KEY == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hivora-google-play-aab
+          path: Hivora-*.aab
 
       - name: Keep a copy with this run
         uses: actions/upload-artifact@v4

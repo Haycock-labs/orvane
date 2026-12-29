@@ -33,17 +33,28 @@ const nativePlugin = () => {
   const c = window.Capacitor;
   return c && typeof c.isNativePlatform === 'function' && c.isNativePlatform() && c.Plugins && c.Plugins.Purchases ? c.Plugins.Purchases : null;
 };
+/** True inside the Android/iPhone app (Capacitor), whether or not the purchases plugin is there. */
+const inNativeApp = () => { try { const c = window.Capacitor; return !!(c && typeof c.isNativePlatform === 'function' && c.isNativePlatform()); } catch (_) { return false; } };
 const nativeKey = () => {
   const c = window.Capacitor;
   const plat = c && typeof c.getPlatform === 'function' ? c.getPlatform() : '';
   return plat === 'ios' ? RC().nativeApiKeyApple : plat === 'android' ? RC().nativeApiKeyGoogle : '';
 };
 
-/** 'native' | 'web' | 'off' — how a purchase can be made in this copy of the app. */
+/** 'native' | 'web' | 'off' — how a purchase can be made in this copy of the app.
+ *  0.103.0: inside the Android app it is Google Play or nothing: never the website's card checkout (Play's rules). */
 export function purchaseMode() {
-  if (nativePlugin() && nativeKey()) return 'native';
-  if (!nativePlugin() && RC().webPublicKey) return 'web';
+  if (inNativeApp()) return nativePlugin() && nativeKey() ? 'native' : 'off';
+  if (RC().webPublicKey) return 'web';
   return 'off';
+}
+
+/** Inside the app: a subscription bought somewhere else (the website) can't be managed here, and the app mustn't
+ *  link to the website's checkout. → 'web' (bought on hivora.uk) | 'store' (Play/App Store) | '' (nothing to manage). */
+export function nativeManageKind(entitlement) {
+  const s = entitlement && entitlement.store;
+  if (s === 'play_store' || s === 'app_store') return 'store';
+  return entitlement && entitlement.source === 'revenuecat' ? 'web' : '';
 }
 
 /** What the Premium screen should show for an entitlement. Pure, so it is unit-tested. */
@@ -74,7 +85,7 @@ export function describePlan(account, now = new Date()) {
 
 export function manageUrl(store) {
   if (store === 'app_store') return 'https://apps.apple.com/account/subscriptions';
-  if (store === 'play_store') return 'https://play.google.com/store/account/subscriptions';
+  if (store === 'play_store') return 'https://play.google.com/store/account/subscriptions?package=uk.hivora.app';
   return '';
 }
 
@@ -172,6 +183,10 @@ export function initBilling(DM) {
     if (mode === 'off') return say('Subscriptions aren’t open in this version yet. Nothing has been charged.');
     st.busy = true; say('');
     try {
+      // 0.103.0: ask the server first, so someone who's already Premium (on the website, another phone or through
+      // their partner) is never charged twice.
+      try { await pullPlan(); } catch (_) { /* go on with the last answer */ }
+      if (Account.getPlan() === 'premium') { st.busy = false; UI.toast('You already have Premium.'); render(); return; }
       if (mode === 'web') {
         const p = await webSdk();
         const offerings = await p.getOfferings();
@@ -192,7 +207,7 @@ export function initBilling(DM) {
       if (Account.getPlan() === 'premium') UI.toast('Welcome to Premium!');
       else say('Your purchase went through but hasn’t been confirmed yet. It will show here shortly — or tap Restore purchases.');
     } catch (err) {
-      const cancelled = err && (err.errorCode === 1 || err.userCancelled === true || /cancel/i.test(String(err.message || '')));
+      const cancelled = err && (err.errorCode === 1 || String(err.code) === '1' || err.userCancelled === true || /cancel/i.test(String(err.message || '')));
       const why = err && err.message === 'no_package' ? `The ${st.plan === 'annual' ? 'yearly' : 'monthly'} plan isn’t set up in RevenueCat yet. Try the other plan.`
         : err && err.message === 'sdk_load' ? 'The payment library couldn’t load. Check your connection and try again.'
           : '';
@@ -217,6 +232,7 @@ export function initBilling(DM) {
   }
 
   async function manage() {
+    if (inNativeApp() && nativeManageKind(Account.entitlement) === 'web') return say('You bought Premium on the Hivora website, so it’s managed there, not in Google Play. Your Premium works here too.');
     const url = manageUrl(Account.entitlement && Account.entitlement.store);
     if (url) return void window.open(url, '_blank', 'noopener');
     // Web purchases: RevenueCat gives each customer a page to cancel or change their plan.
@@ -229,6 +245,15 @@ export function initBilling(DM) {
       else say(fallback);
     } catch (_) { say(fallback); }
   }
+  // In the app, show Google Play's own prices (in the person's currency, as Play requires) once the store answers.
+  async function loadStorePrices() {
+    if (st.pricesTried || !session.user) return; st.pricesTried = true;
+    try {
+      const P = await nativeSdk(); const { current } = await P.getOfferings();
+      const pr = {}; for (const id of Object.keys(PLANS)) { const pkg = pickPackage(current, id); const s = pkg && pkg.product && pkg.product.priceString; if (s) pr[id] = String(s); }
+      if (Object.keys(pr).length) { st.prices = pr; render(); }
+    } catch (_) { /* keep the listed prices */ }
+  }
   function choosePlan(el) { const v = el && el.dataset && el.dataset.plan; if (PLANS[v] && !st.busy) { st.plan = v; st.note = ''; render(); } }
 
   /* ---------------- the Premium screen ---------------- */
@@ -239,13 +264,15 @@ export function initBilling(DM) {
     const info = describePlan(Account);
     const mode = purchaseMode();
     const signedIn = !!Account.user;
+    if (mode === 'native' && signedIn && !info.premium) loadStorePrices();
+    const price = (id, fallback) => (st.prices && st.prices[id]) || fallback;
     const top = scroll.scrollTop;
 
     scroll.innerHTML = `
       <div class="phero">
         <span class="phero__badge">${icon('sparkles')}</span>
         <h2 id="premiumTitle">Hivora Premium</h2>
-        ${info.premium ? '' : `<p class="pprice"><strong>${PRICE_LABEL}</strong> <span>/ month · or ${ANNUAL_PRICE_LABEL} / year</span></p>`}
+        ${info.premium ? '' : `<p class="pprice"><strong>${esc(price('monthly', PRICE_LABEL))}</strong> <span>/ month · or ${esc(price('annual', ANNUAL_PRICE_LABEL))} / year</span></p>`}
         <p class="phero__lead">${info.premium ? 'Thank you for supporting Hivora. Everything below is switched on for you.' : 'One plan covers you and your partner. Everything free stays free.'}</p>
         <p class="plan-pill"><span class="plan-pill__dot"></span>${esc(info.line)}</p>
       </div>
@@ -269,7 +296,7 @@ export function initBilling(DM) {
       <p class="fine">Your tasks, reminders, memories and chats always stay yours. If Premium ends you go back to Free and keep all your saved data.</p>
       <div class="pterms">
         <h3 class="psub">Subscription terms</h3>
-        <p class="fine">Monthly: ${PRICE_LABEL} a month. Yearly: ${TRIAL_DAYS} days free, then ${ANNUAL_PRICE_LABEL} a year; cancel before the trial ends and you pay nothing. Payment is charged to your Apple ID, Google Play account or card when you confirm (for the yearly plan, when the trial ends). Your subscription renews automatically at the same length unless you cancel at least 24 hours before the end of the current period. Cancel any time — you keep Premium until the period ends and aren’t charged again. Bought on the web? You can ask for a full refund within 14 days of your first payment, or of a yearly renewal. Subscriptions are linked to your Hivora account, so sign in to restore them on a new device.</p>
+        <p class="fine">Monthly: ${PRICE_LABEL} a month. Yearly: ${TRIAL_DAYS} days free, then ${ANNUAL_PRICE_LABEL} a year; cancel before the trial ends and you pay nothing. Payment is charged to your ${inNativeApp() ? 'Google Play account' : 'Apple ID, Google Play account or card'} when you confirm (for the yearly plan, when the trial ends). Your subscription renews automatically at the same length unless you cancel at least 24 hours before the end of the current period. Cancel any time${inNativeApp() ? ' in Google Play' : ''} — you keep Premium until the period ends and aren’t charged again.${inNativeApp() ? '' : ' Bought on the web? You can ask for a full refund within 14 days of your first payment, or of a yearly renewal.'} Subscriptions are linked to your Hivora account, so sign in to restore them on a new device.</p>
         ${mode === 'web' ? '<p class="fine">Web checkout is for customers in the UK. Prices include any tax due.</p>' : ''}
         <p class="fine"><a href="../privacy.html">Privacy policy</a> · <a href="../terms.html">Terms of use</a></p>
       </div>`;
@@ -278,13 +305,15 @@ export function initBilling(DM) {
     const note = st.note ? `<p class="pnote" role="status">${esc(st.note)}</p>` : '';
     let main;
     if (info.lifetime) main = `<p class="pnote pnote--ok">${icon('check')} Lifetime Premium is active on this account.</p>`;
+    else if (info.premium && info.shared) main = `<p class="pnote pnote--ok">${icon('check')} ${esc(info.line)}. Nothing to pay.</p>`;
+    else if (info.premium && inNativeApp() && nativeManageKind(Account.entitlement) === 'web') main = `<p class="pnote pnote--ok">${icon('check')} Billed through hivora.uk. Your Premium works here too.</p>`;
     else if (info.premium) main = `<button type="button" class="btn btn--gold" data-action="manage-subscription">Manage subscription</button>`;
     else if (!signedIn) main = `<button type="button" class="btn btn--gold" data-action="premium-signin">Sign in to upgrade</button>`;
     else if (mode === 'off') main = `<button type="button" class="btn btn--gold" disabled>Subscriptions open soon</button><p class="pnote">Purchases aren’t switched on in this version yet. Nothing will be charged.</p>`;
     else {
       const plan = PLANS[st.plan] || PLANS.annual;
       const pick = Object.values(PLANS).map((p) => `<button type="button" class="pplan${p.id === plan.id ? ' is-on' : ''}" role="radio" aria-checked="${p.id === plan.id}" data-action="choose-plan" data-plan="${p.id}" ${st.busy ? 'disabled' : ''}>
-          <span class="pplan__name">${esc(p.label)}</span><span class="pplan__price"><strong>${esc(p.price)}</strong> / ${p.per}</span><small>${esc(p.note)}</small></button>`).join('');
+          <span class="pplan__name">${esc(p.label)}</span><span class="pplan__price"><strong>${esc(price(p.id, p.price))}</strong> / ${p.per}</span><small>${esc(p.note)}</small></button>`).join('');
       main = `<div class="pplans" role="radiogroup" aria-label="Choose a plan">${pick}</div>
         <button type="button" class="btn btn--gold" data-action="upgrade-premium" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Please wait…' : esc(plan.cta)}</button>
         ${plan.id === 'annual' ? `<p class="pnote pnote--fine">Free for ${TRIAL_DAYS} days, then ${ANNUAL_PRICE_LABEL} a year. Cancel before then and you won’t be charged.</p>` : ''}`;
