@@ -1,6 +1,7 @@
 // "What's new": after an update, show a short summary once. Also the single list shown in Settings > Help & About.
 // To add a release: put a new entry FIRST in NOTES (version must equal APP.version) with 1-3 short plain lines.
 export const NOTES = [
+  { v: '0.102.1', title: 'Notifications on Fire tablets', lines: ['On Amazon Fire tablets, Hivora now sets its own alarms for your tasks, events, bills and reminders.'] },
   { v: '0.102.0', title: 'Notifications in the Android app', lines: ['The Android app can now send phone notifications: tap the bell, then settings, then Turn on phone notifications.'] },
   { v: '0.101.2', title: 'Hivora for Android', lines: ['There’s now a Hivora app for Android, in early access. Get it from hivora.uk/android.html.'] },
   { v: '0.101.1', title: 'Android test app', lines: ['In the Android app, swiping in from the left opens the menu instead of going back a page.', 'Notifications there now say they’re coming soon.'] },

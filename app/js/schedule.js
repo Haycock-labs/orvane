@@ -159,3 +159,49 @@ export function computeChoreNotifications({ now, household, prefs, existingKeys 
   }
   return out;
 }
+
+/* ==========================================================================
+   0.102.1 Alarms set on the device, for Android phones/tablets without Google Play services (Amazon Fire, Huawei),
+   where Firebase push can't work (js/local-alerts.js). Same items, preferences and lead times as the server, worked out
+   ahead for the next `days` days: one alarm per lead time still to come (the server sends the same set as each time
+   passes). Titles and wording match the server's push copy. Nothing about partner nudges: those need a server push.
+   ========================================================================== */
+const PUSH_TITLE = { task: 'Task due', appointment: 'Appointment coming up', bill: 'Bill reminder', reminder: 'Reminder' };
+const plain = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+export const LOCAL_ALERT_MAX = 60;
+
+/** → [{ key, at: Date, title, body }], soonest first, at most LOCAL_ALERT_MAX. */
+export function planLocalAlerts({ now, tasks = [], reminders = [], prefs, premium, days = 7 }) {
+  if (!prefs) return [];
+  const nowMs = now.getTime(), until = nowMs + days * 86400000;
+  const leads = activeLeads(prefs, premium);
+  const out = [];
+  const plan = (sourceType, type, enabled, item, title, note, date, time) => {
+    if (!enabled || !item || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    let due; try { due = dueAt(date, time, prefs.defaultTime || '09:00'); } catch (_) { return; }
+    const dueMs = due.getTime(); if (Number.isNaN(dueMs)) return;
+    const dl = dueLocal(date, time, prefs.defaultTime || '09:00');
+    for (const lead of leads) {
+      const at = dueMs - lead * 60000;
+      if (at <= nowMs || at > until) continue;
+      const detail = plain(leadBody(lead, plain(note)));
+      out.push({ key: `${sourceType}:${item.id}:L${lead}:${dl}`, at: new Date(at), title: PUSH_TITLE[type] || 'Hivora',
+        body: [plain(title), detail].filter(Boolean).join(' · ').slice(0, 240) });
+    }
+  };
+  tasks.forEach((t) => { if (t && !t.completed) plan('task', 'task', prefs.tasks, t, t.title, '', t.date, t.time); });
+  reminders.forEach((r) => {
+    if (!r || r.done) return;
+    if (r.kind === 'event') plan('appointment', 'appointment', prefs.appointments, r, r.title, r.note, r.date, r.time);
+    else if (r.kind === 'bill') plan('reminder', 'bill', prefs.bills, r, r.title, r.note, r.date, r.time);
+    else plan('reminder', 'reminder', prefs.reminders, r, r.title, r.note, r.date, r.time);
+  });
+  return out.sort((a, b) => a.at - b.at).slice(0, LOCAL_ALERT_MAX);
+}
+
+/** A stable positive 31-bit id for an alarm (Android needs a number). */
+export function alertId(key) {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 1) || 1;
+}
