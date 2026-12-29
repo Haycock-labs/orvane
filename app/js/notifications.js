@@ -167,7 +167,10 @@ export function initNotifications(DM) {
       off: { t: 'Phone notifications are off', d: 'Turn them on to be reminded about tasks, appointments and bills even when Hivora is closed. We’ll ask your browser for permission only when you tap the button.', btn: 'Turn on phone notifications', act: 'enable-push' },
       on: { t: 'Phone notifications are on', d: 'This device will be notified when things are due.', btn: 'Turn off', act: 'disable-push', ghost: true },
       ...(isNativeApp() ? { denied: { t: 'Notifications are blocked', d: 'Android has notifications switched off for Hivora. Open your phone’s Settings › Apps › Hivora › Notifications, switch them on, then come back here.' },
-        off: { t: 'Phone notifications are off', d: 'Turn them on to be reminded about tasks, appointments and bills even when Hivora is closed. Android asks for permission when you tap the button.', btn: 'Turn on phone notifications', act: 'enable-push' } } : {}),   // 0.102.0
+        off: { t: 'Phone notifications are off', d: 'Turn them on to be reminded about tasks, appointments and bills even when Hivora is closed. Android asks for permission when you tap the button.', btn: 'Turn on phone notifications', act: 'enable-push' },
+        // 0.102.1 no Google Play services (Amazon Fire, Huawei): alarms set on this device
+        'on-local': { t: 'Phone notifications are on', d: 'This device has no Google Play services, so Hivora sets its own alarms here for your tasks, events, bills and reminders. Messages from your partner can’t pop up on this device; they’re in the bell.', btn: 'Turn off', act: 'disable-push', ghost: true },
+        'off-local': { t: 'Phone notifications are off', d: 'This device has no Google Play services, so Hivora sets its own alarms here for your tasks, events, bills and reminders.', btn: 'Turn on phone notifications', act: 'enable-push' } } : {}),   // 0.102.0
     }[st.state];
     return `
       <div class="field">
@@ -175,7 +178,7 @@ export function initNotifications(DM) {
         <div class="acct">
           <p class="acct__line"><strong>${esc(msg.t)}</strong><br><small>${esc(msg.d)}</small></p>
           ${msg.btn ? `<button type="button" class="btn ${msg.ghost ? 'btn--ghost' : 'btn--primary'}" data-action="${msg.act}" id="pushBtn">${esc(msg.btn)}</button>` : ''}
-          ${st.state === 'on' ? `<button type="button" class="btn btn--ghost" data-action="test-push" id="testPushBtn">Send a test notification</button><p class="fine">The test is sent by the server to your devices. If it doesn’t arrive within a few seconds, notifications aren’t working on this device yet.</p>` : ''}
+          ${st.state === 'on' || st.state === 'on-local' ? `<button type="button" class="btn btn--ghost" data-action="test-push" id="testPushBtn">Send a test notification</button><p class="fine">The test is sent by the server to your devices. If it doesn’t arrive within a few seconds, notifications aren’t working on this device yet.</p>` : ''}
         </div>
       </div>`;
   }
@@ -238,9 +241,17 @@ export function initNotifications(DM) {
 
   function patchNotify(patch) { Store.setSettings({ notify: { ...Store.state.settings.notify, ...patch } }); }
 
+  /** 0.102.1: plain words instead of raw errors (e.g. Android's "java.io.IOException: MISSING_INSTANCEID_SERVICE"). */
+  function friendlyPushError(err) {
+    const m = String((err && err.message) || err || '');
+    if (/MISSING_INSTANCEID_SERVICE|SERVICE_NOT_AVAILABLE|google play services/i.test(m)) return 'This device has no Google Play services, which notifications need. Update Hivora from hivora.uk/android.html to use alarms on this device instead.';
+    if (/java\.|Exception|AUTHENTICATION_FAILED|TIMEOUT|INTERNAL_SERVER_ERROR/.test(m)) return 'Android couldn’t set up notifications just now. Check you’re online and try again.';
+    if (/fetch|network|Failed to send|offline/i.test(m)) return 'Couldn’t reach Hivora. Check you’re online and try again.';
+    return m.slice(0, 120) || 'Something went wrong.';
+  }
   async function guarded(btn, fn) {
     if (btn) btn.disabled = true;
-    try { await fn(); } catch (err) { console.warn('[Hivora] Notification action failed:', err); UI.toast(String((err && err.message) || 'Something went wrong.').slice(0, 120)); }
+    try { await fn(); } catch (err) { console.warn('[Hivora] Notification action failed:', err); UI.toast(friendlyPushError(err)); }
     finally { await renderPrefs(); }
   }
 
@@ -264,14 +275,14 @@ export function initNotifications(DM) {
     },
     'enable-push': (el) => guarded(el, async () => {
       const r = await push.enable(DM);      // permission prompt happens here, from this tap, and nowhere else
-      if (r.ok) UI.toast('Phone notifications are on');
-      else if (r.reason === 'denied') UI.toast('Notifications are blocked for Hivora in your browser settings.');
+      if (r.ok) UI.toast(r.local ? 'Phone notifications are on. Hivora will set alarms on this device.' : 'Phone notifications are on');
+      else if (r.reason === 'denied') UI.toast(isNativeApp() ? 'Notifications are blocked for Hivora in Android’s settings.' : 'Notifications are blocked for Hivora in your browser settings.');
       else UI.toast('No problem. Notifications stay off.');
     }),
     'disable-push': (el) => guarded(el, async () => { await push.disable(DM); UI.toast('Phone notifications are off'); }),
     'test-push': (el) => guarded(el, async () => {
       const r = await push.sendTest();
-      UI.toast(r && r.sent > 0 ? `Test sent to ${plural(r.sent, 'device', 'devices')}. Did it arrive?` : 'The server has no registered device for you. Turn notifications off and on again.', { duration: 7000 });
+      UI.toast(r && r.local ? 'A test notification will pop up in 3 seconds.' : r && r.sent > 0 ? `Test sent to ${plural(r.sent, 'device', 'devices')}. Did it arrive?` : 'The server has no registered device for you. Turn notifications off and on again.', { duration: 7000 });
     }),
   });
 

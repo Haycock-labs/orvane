@@ -7,6 +7,7 @@
    The server (Supabase Edge Function + pg_cron) does the scheduling and sending.
    ========================================================================== */
 import { isNative } from './native.js';
+import { isLocalMode, setLocalMode, noGoogleServices, permission as localPermission, rescheduleNow, turnOffLocal, testLocal, localAvailable } from './local-alerts.js';
 import { CONFIG } from './config.js';
 import { session } from './session.js';
 
@@ -62,6 +63,14 @@ async function saveNative(token) {
   lsSet(FCM_KEY, token);
 }
 async function nativeStatus(DM) {
+  if (isLocalMode()) {   // 0.102.1 no Google Play services: alarms set on the device
+    try {
+      const p = await localPermission(false);
+      if (p === 'denied') return { state: 'denied' };
+      if (p === 'granted' && DM.Store.state.settings.notify.push) return { state: 'on-local' };
+    } catch (_) { /* fall through */ }
+    return { state: 'off-local' };
+  }
   const P = NP(); if (!P) return { state: 'native' };
   if (!session.user) return { state: 'signed-out' };
   try {
@@ -77,9 +86,21 @@ async function nativeEnable(DM) {
   let p = await P.checkPermissions();
   if (p.receive !== 'granted') p = await P.requestPermissions();
   if (p.receive !== 'granted') return { ok: false, reason: p.receive === 'denied' ? 'denied' : 'dismissed' };
-  await saveNative(await nativeToken());
+  try { await saveNative(await nativeToken()); }
+  catch (err) {
+    if (!noGoogleServices(err) || !localAvailable()) throw err;
+    return enableLocal(DM);   // 0.102.1 Amazon Fire / Huawei: no Google Play services, so set alarms on the device instead
+  }
   DM.Store.setSettings({ notify: { ...DM.Store.state.settings.notify, push: true } });
   return { ok: true };
+}
+async function enableLocal(DM) {
+  setLocalMode(true);
+  const p = await localPermission(true);
+  if (p !== 'granted') return { ok: false, reason: p === 'denied' ? 'denied' : 'dismissed' };
+  DM.Store.setSettings({ notify: { ...DM.Store.state.settings.notify, push: true } });
+  await rescheduleNow(DM);
+  return { ok: true, local: true };
 }
 async function nativeForget() {
   const t = lsGet(FCM_KEY);
@@ -96,7 +117,7 @@ async function register(sub) {
 
 /** Must be called from a click/tap handler. */
 export async function enable(DM) {
-  if (isNative()) return nativeEnable(DM);
+  if (isNative()) return isLocalMode() ? enableLocal(DM) : nativeEnable(DM);
   if (Notification.permission === 'denied') return { ok: false, reason: 'denied' };
   const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
   if (permission !== 'granted') return { ok: false, reason: permission === 'denied' ? 'denied' : 'dismissed' };
@@ -117,6 +138,7 @@ export async function enable(DM) {
 }
 
 export async function disable(DM) {
+  if (isNative() && isLocalMode()) { await turnOffLocal(); DM.Store.setSettings({ notify: { ...DM.Store.state.settings.notify, push: false } }); return; }
   if (isNative()) { await nativeForget(); DM.Store.setSettings({ notify: { ...DM.Store.state.settings.notify, push: false } }); return; }
   try {
     const reg = await navigator.serviceWorker.getRegistration();
@@ -141,6 +163,7 @@ export async function detachThisDevice() {
 
 /** Silent: keeps an already-granted subscription registered (endpoints can rotate). Never prompts. */
 export async function resyncIfOptedIn(DM) {
+  if (isNative() && isLocalMode()) { try { await rescheduleNow(DM); } catch (_) { /* next change re-sets them */ } return; }
   if (isNative()) {   // Firebase tokens change now and then: keep this phone's saved one current, never prompting
     try {
       const P = NP(); if (!P || !session.user || !DM.Store.state.settings.notify.push) return;
@@ -163,6 +186,7 @@ export async function resyncIfOptedIn(DM) {
 
 /** Asks the server to push a real notification to this account's devices (true end-to-end check). */
 export async function sendTest() {
+  if (isLocalMode()) { await testLocal(); return { sent: 1, local: true }; }   // 0.102.1 an alarm on this device in 3 s
   const { data, error } = await session.client.functions.invoke('send-test-notification', { body: {} });
   if (error) throw error;
   return data;

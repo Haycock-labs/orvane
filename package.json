@@ -20,6 +20,7 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/push-notifications": "^9.0.3"
   }
 }
