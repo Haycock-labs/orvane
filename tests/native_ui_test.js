@@ -60,7 +60,7 @@ const go = async (page, h) => { await page.evaluate((h) => { location.hash = h; 
     // notifications say "coming soon", not "this browser"
     await page.evaluate(() => { const b = document.createElement('button'); b.dataset.action = 'open-notify-prefs'; document.body.appendChild(b); b.click(); }); await page.waitForTimeout(700);
     const np = await page.evaluate(() => (document.querySelector('#notifyBody') || document.body).textContent);
-    ok('Android: notifications say "Coming soon in the Android app", not "this browser"', /Coming soon in the Android app/.test(np) && !/This browser can/.test(np), np.slice(0, 200));
+    ok('Android without the notifications part (old build): says update the app, not "this browser"', /Update the Android app/.test(np) && !/This browser can/.test(np), np.slice(0, 200));   // 0.102.0 wording
     ok('Android: no page errors', !errs.length, errs.join(' | '));
     await ctx.close();
   }

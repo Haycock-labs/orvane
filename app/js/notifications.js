@@ -10,6 +10,7 @@ import { computeNotifications, computeEveningSummary, computeKeyDateNotification
 import { computeRoutineNotifications } from './routines-logic.js';
 import { session } from './session.js';
 import * as push from './push.js';
+import { isNative as isNativeApp } from './native.js';
 
 const LEAD_OPTIONS = [[0, 'At the time'], [5, '5 minutes before'], [15, '15 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [120, '2 hours before'], [1440, '1 day before']];
 const TYPE_META = {
@@ -158,13 +159,15 @@ export function initNotifications(DM) {
     const premium = Account.getPlan() === 'premium';
     const msg = {
       'ios-install': { t: 'Add Hivora to your Home Screen first', d: 'On iPhone and iPad, notifications only work for apps added to the Home Screen. Tap Share, then “Add to Home Screen”, open Hivora from there, and come back here to turn notifications on.', btn: 'Show me how', act: 'install-app' },
-      native: { t: 'Coming soon in the Android app', d: 'Phone notifications aren’t in this test version of the Android app yet. Reminders still show in Hivora’s notification bell, and phone notifications work at hivora.uk/app in Chrome.' },   // 0.101.1
+      native: { t: 'Update the Android app', d: 'This version of the Android app can’t show phone notifications. Download the latest from hivora.uk/android.html. Reminders still show in Hivora’s notification bell.' },   // 0.101.1 / 0.102.0
       unsupported: { t: 'Not supported in this browser', d: 'This browser can’t receive phone notifications from Hivora. Try Chrome or Edge on Android or desktop, or Safari on an iPhone with Hivora added to the Home Screen.' },
       unconfigured: { t: 'Not set up yet', d: 'Phone notifications need the Web Push key in js/config.js. SETUP.md explains how to add it.' },
       'signed-out': { t: 'Sign in to get phone notifications', d: 'Phone notifications are scheduled on Hivora’s server for your account, so you’ll need to sign in first.', btn: 'Sign in', act: 'open-auth' },
       denied: { t: 'Notifications are blocked', d: 'You blocked notifications for Hivora. To turn them on, allow notifications for this site in your browser or phone settings, then return here.' },
       off: { t: 'Phone notifications are off', d: 'Turn them on to be reminded about tasks, appointments and bills even when Hivora is closed. We’ll ask your browser for permission only when you tap the button.', btn: 'Turn on phone notifications', act: 'enable-push' },
       on: { t: 'Phone notifications are on', d: 'This device will be notified when things are due.', btn: 'Turn off', act: 'disable-push', ghost: true },
+      ...(isNativeApp() ? { denied: { t: 'Notifications are blocked', d: 'Android has notifications switched off for Hivora. Open your phone’s Settings › Apps › Hivora › Notifications, switch them on, then come back here.' },
+        off: { t: 'Phone notifications are off', d: 'Turn them on to be reminded about tasks, appointments and bills even when Hivora is closed. Android asks for permission when you tap the button.', btn: 'Turn on phone notifications', act: 'enable-push' } } : {}),   // 0.102.0
     }[st.state];
     return `
       <div class="field">

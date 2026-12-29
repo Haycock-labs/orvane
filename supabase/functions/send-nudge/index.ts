@@ -6,6 +6,7 @@
 // Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (shared with send-due-notifications)
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import { fcmConfigured, isFcm, sendFcm } from "../_shared/fcm.ts";   // Android app (0.102.0)
 // (CORS headers are inlined so this file can be pasted on its own into the Supabase dashboard editor.)
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -77,6 +78,13 @@ Deno.serve(async (req) => {
   const { data: subs } = await admin.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("user_id", to);
   let sent = 0, removed = 0, failed = 0;
   for (const s of subs ?? []) {
+    if (isFcm(s.endpoint)) {   // the Android app, through Firebase
+      if (!fcmConfigured()) continue;
+      const m = JSON.parse(payload);
+      const r = await sendFcm(s.endpoint, { title: m.title, body: m.body, tag: m.tag, url: m.url, data: { type: m.type, nudgeId: m.nudgeId } }, 3600);
+      if (r === "ok") sent++; else if (r === "gone") { await admin.from("push_subscriptions").delete().eq("id", s.id); removed++; } else failed++;
+      continue;
+    }
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, urgency: "high" });
       sent++;

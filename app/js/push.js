@@ -20,7 +20,7 @@ const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => set
 /** state: native | unsupported | ios-install | unconfigured | signed-out | denied | off | on */
 export async function getStatus(DM) {
   const { isIOS, isStandalone } = DM.helpers;
-  if (isNative()) return { state: 'native' };                               // 0.101.1 Android app: needs Firebase push (not built yet)
+  if (isNative()) return nativeStatus(DM);                                   // 0.102.0 Android app: Firebase (see below)
   if (isIOS() && !isStandalone()) return { state: 'ios-install' };            // iPhone only offers web push to Home Screen apps
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { state: 'unsupported' };
   if (!CONFIG.vapidPublicKey) return { state: 'unconfigured' };
@@ -34,6 +34,58 @@ export async function getStatus(DM) {
   return { state: 'off' };
 }
 
+/* ---------------- 0.102.0 the Android app: notifications through Firebase ----------------
+   The phone's Firebase token is saved with the same register_push_subscription call as a browser, as 'fcm:<token>'
+   (migration 042); the server sends those through Firebase (supabase/functions/_shared/fcm.ts). The token belongs to
+   this phone, so it's kept in localStorage, not per account. Permission is asked only from a tap (enable). */
+const NP = () => { try { const P = window.Capacitor && window.Capacitor.Plugins; return (P && P.PushNotifications) || null; } catch (_) { return null; } };
+const FCM_KEY = 'hivora:fcmToken';
+const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
+const lsSet = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (_) { /* ignore */ } };
+const offHandle = (h) => { try { if (h && typeof h.then === 'function') h.then((x) => x && x.remove && x.remove()); else if (h && h.remove) h.remove(); } catch (_) { /* ignore */ } };
+
+/** Ask Android for this phone's Firebase token. */
+export function nativeToken(timeoutMs = 15000) {
+  const P = NP(); if (!P) return Promise.reject(new Error('Notifications aren’t available in this version of the app.'));
+  return new Promise((resolve, reject) => {
+    let done = false; const hs = [];
+    const finish = (fn, v) => { if (done) return; done = true; hs.forEach(offHandle); fn(v); };
+    hs.push(P.addListener('registration', (t) => finish(resolve, t && t.value)));
+    hs.push(P.addListener('registrationError', (e) => finish(reject, new Error((e && e.error) || 'Android couldn’t set up notifications.'))));
+    setTimeout(() => finish(reject, new Error('Android didn’t answer. Check you’re online and try again.')), timeoutMs);
+    Promise.resolve(P.register()).catch((e) => finish(reject, e));
+  });
+}
+async function saveNative(token) {
+  const { error } = await session.client.rpc('register_push_subscription', { p_endpoint: `fcm:${token}`, p_p256dh: 'android', p_auth: 'android', p_user_agent: 'Hivora Android app' });
+  if (error) throw error;
+  lsSet(FCM_KEY, token);
+}
+async function nativeStatus(DM) {
+  const P = NP(); if (!P) return { state: 'native' };
+  if (!session.user) return { state: 'signed-out' };
+  try {
+    const p = await P.checkPermissions();
+    if (p && p.receive === 'denied') return { state: 'denied' };
+    const t = lsGet(FCM_KEY);
+    if (p && p.receive === 'granted' && t && DM.Store.state.settings.notify.push) return { state: 'on', endpoint: `fcm:${t}` };
+  } catch (_) { /* fall through */ }
+  return { state: 'off' };
+}
+async function nativeEnable(DM) {
+  const P = NP(); if (!P) return { ok: false, reason: 'unsupported' };
+  let p = await P.checkPermissions();
+  if (p.receive !== 'granted') p = await P.requestPermissions();
+  if (p.receive !== 'granted') return { ok: false, reason: p.receive === 'denied' ? 'denied' : 'dismissed' };
+  await saveNative(await nativeToken());
+  DM.Store.setSettings({ notify: { ...DM.Store.state.settings.notify, push: true } });
+  return { ok: true };
+}
+async function nativeForget() {
+  const t = lsGet(FCM_KEY);
+  if (t && session.client) { try { await session.client.from('push_subscriptions').delete().eq('endpoint', `fcm:${t}`); } catch (_) { /* best effort */ } }
+}
+
 async function register(sub) {
   const j = sub.toJSON();
   const { error } = await session.client.rpc('register_push_subscription', {
@@ -44,6 +96,7 @@ async function register(sub) {
 
 /** Must be called from a click/tap handler. */
 export async function enable(DM) {
+  if (isNative()) return nativeEnable(DM);
   if (Notification.permission === 'denied') return { ok: false, reason: 'denied' };
   const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
   if (permission !== 'granted') return { ok: false, reason: permission === 'denied' ? 'denied' : 'dismissed' };
@@ -64,6 +117,7 @@ export async function enable(DM) {
 }
 
 export async function disable(DM) {
+  if (isNative()) { await nativeForget(); DM.Store.setSettings({ notify: { ...DM.Store.state.settings.notify, push: false } }); return; }
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = reg ? await reg.pushManager.getSubscription() : null;
@@ -77,6 +131,7 @@ export async function disable(DM) {
 
 /** On sign-out: stop this browser receiving the previous user's notifications. */
 export async function detachThisDevice() {
+  if (isNative()) { await nativeForget(); return; }   // the next account to sign in on this phone turns it on for themselves
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = reg ? await reg.pushManager.getSubscription() : null;
@@ -86,6 +141,14 @@ export async function detachThisDevice() {
 
 /** Silent: keeps an already-granted subscription registered (endpoints can rotate). Never prompts. */
 export async function resyncIfOptedIn(DM) {
+  if (isNative()) {   // Firebase tokens change now and then: keep this phone's saved one current, never prompting
+    try {
+      const P = NP(); if (!P || !session.user || !DM.Store.state.settings.notify.push) return;
+      const p = await P.checkPermissions(); if (p.receive !== 'granted') return;
+      await saveNative(await nativeToken());
+    } catch (err) { console.warn('[Hivora] Android notification re-registration skipped:', err && err.message); }
+    return;
+  }
   try {
     if (!session.user || !CONFIG.vapidPublicKey || !('PushManager' in window) || Notification.permission !== 'granted') return;
     if (!DM.Store.state.settings.notify.push) return;
