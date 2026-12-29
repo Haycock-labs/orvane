@@ -63,6 +63,7 @@ jobs:
           path: Hivora-test.apk
 
       - name: Put it on the "Android test build" release
+        if: github.ref == 'refs/heads/main'   # the public download (hivora.uk/android.html) only ever gets main; other branches keep the file above
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

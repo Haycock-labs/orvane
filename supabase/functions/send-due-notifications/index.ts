@@ -15,6 +15,7 @@
 // ==========================================================================
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import { fcmConfigured, isFcm, sendFcm } from "../_shared/fcm.ts";   // Android app (0.102.0)
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -182,7 +183,7 @@ Deno.serve(async (req) => {
         default: return { title: c.title, body: c.body };
       }
     })();
-    const payload = JSON.stringify({
+    const message = {
       id: notificationId,
       type: c.notif_type,
       sourceType: c.source_type,
@@ -191,11 +192,24 @@ Deno.serve(async (req) => {
       body: pushCopy.body.slice(0, 240),
       tag: c.dedupe_key,
       url: "./#/notifications",
-    });
+    };
+    const payload = JSON.stringify(message);
 
     let delivered = 0;
     let transientFailure = false;
     for (const s of subs) {
+      if (isFcm(s.endpoint)) {   // the Android app, through Firebase. Not set up yet: skip it (never delete, never retry for it).
+        if (!fcmConfigured()) continue;
+        const r = await sendFcm(s.endpoint, { title: message.title, body: message.body, tag: message.tag, url: message.url,
+          data: { id: message.id, type: message.type, sourceType: message.sourceType, sourceId: message.sourceId } }, 60 * 60);
+        if (r === "ok") delivered++;
+        else if (r === "gone") {
+          await db.from("push_subscriptions").delete().eq("id", s.id);
+          subsCache.set(c.user_id, (subsCache.get(c.user_id) ?? []).filter((x) => x.id !== s.id));
+          stats.expired++;
+        } else transientFailure = true;
+        continue;
+      }
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

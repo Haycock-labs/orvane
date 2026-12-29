@@ -27,7 +27,7 @@ async function ctxFor(browser, who) {
     await page.click('a.apk-banner'); await page.waitForLoadState('domcontentloaded'); await page.waitForTimeout(300);
     ok('android.html: big Download for Android button → Hivora.apk', (await page.getAttribute('#dlBtn', 'href')) === APK && await page.isVisible('#dlBtn'));
     ok('android.html: on an Android phone no "not on Android" note', !(await page.isVisible('#notAndroid')));
-    ok('android.html: install steps + early-access notes', /Download anyway/.test(await page.textContent('main')) && /coming soon/i.test(await page.textContent('main')));
+    ok('android.html: install steps + early-access notes', /Download anyway/.test(await page.textContent('main')) && /Turn on phone notifications/.test(await page.textContent('main')));
     ok('site: no page errors', !errs.length, errs.join(' | '));
     await ctx.close();
     const c2 = await ctxFor(browser, 'desktop'); const p2 = await c2.newPage(); await p2.goto(base + 'android.html'); await p2.waitForTimeout(200);

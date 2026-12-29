@@ -39,7 +39,27 @@ export function initNative(DM) {
   // 0.101.1: the edge swipe is also how Hivora's menu opens, so back never changes page: it closes what's open,
   // otherwise opens the menu (Menu navigation style) or does nothing. Leave the app with Android's Home gesture.
   if (App && App.addListener) App.addListener('backButton', () => onBack(DM));
+  initNativePush();
   return true;
+}
+
+/** Android route for a notification's url ('./#/notifications' → '#/notifications'); anything else → ''. */
+export function routeFromPush(url) {
+  const m = /^(?:\.\/)?(#\/[A-Za-z0-9/_-]{0,80})$/.exec(String(url || ''));
+  return m ? m[1] : '';
+}
+
+/* 0.102.0 notifications (Firebase): one "Reminders" channel (people can tune it in Android's settings), and tapping a
+   notification opens the screen it's about. Turning notifications on/off and saving the phone is in js/push.js. */
+function initNativePush() {
+  const P = window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications; if (!P) return;
+  try { Promise.resolve(P.createChannel({ id: 'reminders', name: 'Reminders', description: 'Tasks, bills, events and messages from your partner', importance: 4, visibility: 1, vibration: true })).catch(() => {}); } catch (_) { /* older Android: no channels */ }
+  try {
+    P.addListener('pushNotificationActionPerformed', (a) => {
+      const data = (a && a.notification && a.notification.data) || {};
+      const r = routeFromPush(data.url); if (r) location.hash = r;
+    });
+  } catch (_) { /* ignore */ }
 }
 
 /** What Android back does. → 'sheet' | 'menu-close' | 'menu-open' | 'none' (exported for tests) */

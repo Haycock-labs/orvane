@@ -2,6 +2,7 @@
 // Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (shared with send-due-notifications)
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import { fcmConfigured, isFcm, sendFcm } from "../_shared/fcm.ts";   // Android app (0.102.0)
 // (CORS headers are inlined so this file can be pasted on its own into the Supabase dashboard editor.)
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -37,6 +38,12 @@ Deno.serve(async (req) => {
   let sent = 0, removed = 0, failed = 0;
   const payload = JSON.stringify({ title: "Hivora test", body: "Notifications are working on this device.", tag: "daymate-test", url: "./#/notifications" });
   for (const s of subs ?? []) {
+    if (isFcm(s.endpoint)) {   // the Android app, through Firebase
+      if (!fcmConfigured()) { failed++; console.error("test push: FCM_SERVICE_ACCOUNT isn't set"); continue; }
+      const r = await sendFcm(s.endpoint, JSON.parse(payload), 120);
+      if (r === "ok") sent++; else if (r === "gone") { await admin.from("push_subscriptions").delete().eq("id", s.id); removed++; } else failed++;
+      continue;
+    }
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 120, urgency: "high" });
       sent++;
