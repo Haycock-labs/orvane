@@ -1,0 +1,118 @@
+/* 0.104.0 Kitchen display pages: tabs (Today · Calendar · Chores & stars · Shopping & kitchen), a month calendar with a
+   day panel and "Add to this day", chores this week + big star charts, kitchen stock − / + with "Add to the shopping
+   list?" at 0, "+N more" on Today's shopping, and back to Today after 2 minutes untouched. Sample data (no account).
+   Run: node tests/display_pages_ui_test.js   Screenshots: SHOTS=/tmp/kd node tests/display_pages_ui_test.js */
+const { chromium } = require('playwright');
+const http = require('http'); const fs = require('fs'); const path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html';
+  const f = path.join(ROOT, p); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { res.writeHead(404); return res.end('nf'); }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+});
+const results = []; const ok = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : '  -> ' + d}`); };
+const SHOTS = process.env.SHOTS; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+const fit = (page) => page.evaluate(() => {
+  const bad = []; const vh = document.documentElement.scrollHeight > innerHeight + 2 ? Infinity : innerHeight;
+  document.querySelectorAll('.kd-card').forEach((c) => { if (!c.querySelector('.kd-scroll') && c.scrollHeight > c.clientHeight + 2) bad.push(c.className + ' overflows'); const r = c.getBoundingClientRect(); if (r.right > innerWidth + 1 || r.bottom > vh + 1) bad.push(c.className + ' off screen'); });
+  const t = document.querySelector('#kdTabs').getBoundingClientRect(); if (t.bottom > innerHeight + 1 || t.right > innerWidth + 1) bad.push('tabs off screen');
+  return { bad, scrolls: document.documentElement.scrollHeight > innerHeight + 2 };
+});
+(async () => {
+  await new Promise((r) => server.listen(0, r)); const base = `http://localhost:${server.address().port}/app/display/`;
+  const browser = await chromium.launch();
+  const open = async (q = '', w = 1280, h = 800) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' }); const page = await ctx.newPage();
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(`${base}?sample&day&at=10:02${q}`); await page.waitForSelector('#kdTabs .kd-tab'); await page.waitForTimeout(250);
+    return { ctx, page, errors };
+  };
+  const { ctx, page, errors } = await open('&theme=day');
+  ok('four tabs, Today picked', (await page.$$eval('.kd-tab', (b) => b.map((x) => x.dataset.page).join(','))) === 'today,cal,chores,shop' && (await page.getAttribute('.kd-tab[data-page="today"]', 'aria-pressed')) === 'true');
+  ok('tabs count chores/jobs and shopping left', /6/.test(await page.textContent('.kd-tab[data-page="chores"]')) && /5/.test(await page.textContent('.kd-tab[data-page="shop"]')));
+  ok('Today still has the three columns', (await page.$$('#kdGrid .kd-card--meals, #kdGrid .kd-card--chores, #kdGrid .kd-card--shop')).length === 3);
+
+  // Calendar (dates worked out from the page's own clock: run-all freezes it at 2 December)
+  const D = (n) => page.evaluate((n) => { const t = new Date(); t.setDate(t.getDate() + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }, n);
+  const monthName = (n) => page.evaluate((n) => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() + n); return t.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); }, n);
+  const showDay = async (d) => { for (let k = 0; k < 3 && !(await page.$(`[data-cal-day="${d}"]`)); k++) { await page.click('[data-cal-move="1"]'); await page.waitForTimeout(80); } await page.click(`[data-cal-day="${d}"]`); await page.waitForTimeout(100); };
+  const today = await D(0);
+  await page.click('.kd-tab[data-page="cal"]'); await page.waitForTimeout(150);
+  ok('Calendar: this month, whole weeks, today ringed and picked', (await page.textContent('.kd-cal__month')).trim() === await monthName(0) && (await page.$$('.kd-day')).length % 7 === 0
+    && (await page.getAttribute('.kd-day.is-today', 'data-cal-day')) === today && (await page.getAttribute('.kd-day.is-sel', 'data-cal-day')) === today && /Today/.test(await page.textContent('.kd-card--dayp h2')));
+  ok('Calendar: events on their days, the day panel lists today with times', /Dentist/.test(await page.textContent(`[data-cal-day="${today}"]`)) && /2:00pm/.test(await page.textContent('.kd-dayp')));
+  ok('the clock gets smaller on other pages', (await page.$eval('.kd-clock__hm', (e) => parseFloat(getComputedStyle(e).fontSize))) < 70);
+  await page.click('[data-cal-move="1"]'); await page.waitForTimeout(100);
+  ok('next month, with a Today button', (await page.textContent('.kd-cal__month')).trim() === await monthName(1) && !!(await page.$('[data-cal-today]')));
+  ok('weekly Swimming repeats every week of next month', (await page.$$eval('.kd-day', (c) => c.filter((x) => /Swimming/.test(x.textContent)).length)) >= 4);
+  await page.click('[data-cal-today]'); await page.waitForTimeout(100);
+  const d9 = await D(9); await showDay(d9);
+  ok('tap a date: its day shows', (await page.getAttribute('.kd-day.is-sel', 'data-cal-day')) === d9 && /Renew car tax/.test(await page.textContent('.kd-card--dayp')));
+  await page.click('.kd-dayp__add'); await page.waitForTimeout(150);
+  ok('Add to this day: the sheet says the date (no day chips)', /^On \w+day \d+ \w+$/.test((await page.textContent('#kdSheet .kd-sheet__on')).trim()) && !(await page.$('#kdSheet [data-day]')));
+  await page.fill('#kdAddTitle', 'Sam’s party'); await page.fill('#kdAddTime', '15:00'); await page.click('#kdSheet .kd-go'); await page.waitForTimeout(200);
+  ok('…added on that day', (await page.$eval('#kdSheet', (e) => e.hidden)) && /Sam’s party/.test(await page.textContent(`[data-cal-day="${d9}"]`)) && /3:00pm/.test(await page.textContent('.kd-dayp')));
+  await page.click('[data-cal-today]'); await page.waitForTimeout(100);
+  ok('Today button: back to this month and today', (await page.textContent('.kd-cal__month')).trim() === await monthName(0) && /Today/.test(await page.textContent('.kd-card--dayp h2')));
+  const y1 = await D(-1);
+  if (await page.$(`[data-cal-day="${y1}"]`)) { await page.click(`[data-cal-day="${y1}"]`); await page.waitForTimeout(100); }
+  else { await page.click('[data-cal-move="-1"]'); await page.waitForTimeout(80); await page.click(`[data-cal-day="${y1}"]`); await page.waitForTimeout(100); }
+  ok('a past day has no Add button', /Yesterday/.test(await page.textContent('.kd-card--dayp h2')) && !(await page.$('.kd-dayp__add')));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-cal.png') });
+
+  // Chores & stars
+  await page.click('.kd-tab[data-page="chores"]'); await page.waitForTimeout(150);
+  ok('Chores & stars: today’s chores, this week’s, and each child big', (await page.$$('.kd-grid--chores [data-chore]')).length === 4 && /Change the beds/.test(await page.textContent('.kd-ahead')) && (await page.$$('.kd-grid--chores .kd-lh')).length === 2);
+  await page.click('.kd-grid--chores [data-chore="c3"]'); await page.waitForTimeout(100);
+  ok('ticking a chore works here too', (await page.getAttribute('[data-chore="c3"]', 'aria-pressed')) === 'true');
+  await page.click('.kd-grid--chores [data-star="k1"]'); await page.waitForTimeout(150);
+  ok('Star opens the star sheet (PIN still asked)', !(await page.$eval('#kdSheet', (e) => e.hidden)) && /A star for Sam/.test(await page.textContent('#kdSheet')));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-chores.png') });
+
+  // Shopping & kitchen
+  await page.click('.kd-tab[data-page="shop"]'); await page.waitForTimeout(150);
+  ok('Shopping & kitchen: the list and the kitchen side by side', !!(await page.$('.kd-grid--shop .kd-card--shop')) && !!(await page.$('.kd-grid--shop .kd-card--stock')));
+  ok('stock by aisle, run out last, flags', (await page.$$eval('.kd-stock .kd-stock__name', (r) => r.map((x) => x.lastChild && x.childNodes[1].textContent).join(','))) === 'Eggs,Milk,Bread,Baked beans,Pasta,Orange juice'
+    && /Last one/.test(await page.textContent('.kd-stock:nth-child(2)')) && /Out/.test(await page.textContent('.kd-stock.is-out')), await page.$$eval('.kd-stock .kd-stock__name', (r) => r.map((x) => x.textContent).join('|')));
+  await page.click('[data-stock="k2"][data-step="1"]'); await page.waitForTimeout(80);
+  ok('+ adds one', (await page.textContent('[data-stock="k2"][data-step="1"]').then(() => page.$eval('.kd-stock:has([data-stock="k2"]) strong', (e) => e.textContent))) === '5');
+  ok('− is off at 0', await page.$eval('[data-stock="k5"][data-step="-1"]', (e) => e.disabled));
+  await page.click('[data-stock="k1"][data-step="-1"]'); await page.waitForTimeout(100);
+  ok('Milk to 0: asks to add it to the shopping list', /Milk has run out\. Add it to the shopping list\?/.test(await page.textContent('.kd-card--stock')));
+  const before = (await page.$$('.kd-grid--shop [data-shop]')).length;
+  await page.click('[data-stock-shop="k1"]'); await page.waitForTimeout(150);
+  ok('…Milk is already on the list, so it isn’t added twice', (await page.$$('.kd-grid--shop [data-shop]')).length === before);
+  await page.click('[data-stock="k3"][data-step="-1"]'); await page.click('[data-stock="k3"][data-step="-1"]'); await page.waitForTimeout(100);
+  await page.click('[data-stock-shop="k3"]'); await page.waitForTimeout(150);
+  ok('Pasta run out → Add → on the shopping list', (await page.$$('.kd-grid--shop [data-shop]')).length === before + 1 && /Pasta/.test(await page.textContent('.kd-grid--shop .kd-shop:not(.kd-shop--got)')));
+  await page.click('[data-stock="k6"][data-step="-1"]'); await page.waitForTimeout(80);
+  ok('no question unless it hits 0', !(await page.$('[data-stock-shop]')));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-shop.png') });
+
+  // back to Today after a while untouched
+  await page.evaluate(() => { window.__kdIdleMs = 1500; });
+  await page.waitForTimeout(2800);
+  ok('goes back to Today after being left alone', (await page.getAttribute('.kd-tab[data-page="today"]', 'aria-pressed')) === 'true' && !!(await page.$('#kdGrid .kd-card--meals')));
+
+  // Today: + N more instead of a cut-off list
+  await page.evaluate(() => { const d = window.HivoraDisplay.data; for (let i = 0; i < 9; i++) d.shopping.push({ id: `g${i}`, name: `Got thing ${i}`, got: true }); window.HivoraDisplay.render(); });
+  ok('Today shows 3 got items, then “+ 7 more”', (await page.$$('.kd-col--shop .kd-shop--got [data-shop]')).length === 3 && /\+ 7 more/.test(await page.textContent('.kd-col--shop .kd-more')), await page.textContent('.kd-col--shop'));
+  await page.click('.kd-col--shop .kd-more'); await page.waitForTimeout(150);
+  ok('“more” opens Shopping & kitchen with every item', (await page.getAttribute('.kd-tab[data-page="shop"]', 'aria-pressed')) === 'true' && (await page.$$('.kd-grid--shop .kd-shop--got [data-shop]')).length === 10);
+  ok('no page errors', !errors.length, errors.join(' | '));
+  await ctx.close();
+
+  // every page fits the common screens, day and night
+  for (const [w, h] of [[1280, 800], [1024, 768], [1920, 1080], [800, 1280]]) {
+    for (const p of ['cal', 'chores', 'shop', 'today']) {
+      const o = await open(`&theme=night&page=${p}`, w, h);
+      const f = await fit(o.page);
+      ok(`${w}×${h} ${p}: nothing cut off${w > h ? ', no scrolling' : ''}`, !f.bad.length && (w < h || !f.scrolls), JSON.stringify(f));
+      await o.ctx.close();
+    }
+  }
+  await browser.close(); server.close();
+  const failed = results.filter((x) => !x).length; console.log(`\n${results.length - failed}/${results.length} passed`); process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -39,7 +39,7 @@ function installFake() {
     let rows = db[tbl].slice(); let patch = null; const filters = [];
     const b = {
       select() { return b; }, order() { return b; }, limit() { return b; },
-      eq(k, v) { filters.push((r) => r[k] === v); return b; }, neq(k, v) { filters.push((r) => r[k] !== v); return b; },
+      eq(k, v) { filters.push((r) => r[k] === v); return b; }, neq(k, v) { filters.push((r) => r[k] !== v); return b; }, in(k, v) { filters.push((r) => v.includes(r[k])); return b; },   // in(): 0.104.0
       is(k, v) { filters.push((r) => (r[k] ?? null) === v); return b; }, gte() { return b; }, or() { return b; },
       update(p) { patch = p; return b; },
       insert(row) { window.__inserts = (window.__inserts || []).concat([{ tbl, row }]); db[tbl].push({ created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null, checked: false, ...row }); return Promise.resolve({ data: null, error: null }); },
@@ -137,6 +137,21 @@ function installFake() {
     await ctx.addInitScript(() => localStorage.setItem('daymate:auth', '{"x":1}'));
     const page = await ctx.newPage(); await page.goto(base); await page.waitForTimeout(1200);
     ok('signed in but offline: "Connecting to Hivora…", and no sample chores', /Connecting to Hivora/.test(await page.innerText('#kdStatus')) && !/Feed the cat/.test(await page.innerText('.kd-card--chores')), await page.innerText('#kdStatus'));
+    await ctx.close(); }
+  // 0.104.0: kitchen stock comes through (own + shared, nothing else), and − / + saves the count with its aisle kept
+  { const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await ctx.route(/jsdelivr|open-meteo|supabase\.co/, (r) => r.abort());
+    await ctx.addInitScript(installFake);
+    await ctx.addInitScript(() => { const t = new Date().toISOString(); window.__db.household_info.push(
+      { user_id: 'u1', id: 'k1', label: 'Milk', category: 'stock', value: '{"n":2,"c":"dairy"}', created_at: t, updated_at: t, deleted_at: null },
+      { user_id: 'u2', id: 'k2', label: 'Beans', category: 'stock', value: '{"n":1,"c":"pantry"}', circle_id: 'c1', created_at: t, updated_at: t, deleted_at: null }); });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(base + '?theme=day&page=shop'); await page.waitForFunction(() => /Live/.test(document.getElementById('kdStatus').textContent), null, { timeout: 8000 }).catch(() => {});
+    ok('pages: kitchen stock shows (shared Beans too), the Wifi note doesn’t', (await page.$$eval('.kd-stock', (r) => r.length)) === 2 && /Beans/.test(await page.textContent('.kd-card--stock')) && !/Wifi/.test(await page.textContent('#kdGrid')));
+    await page.click('[data-stock="k2"][data-step="1"]'); await page.waitForTimeout(300);
+    const u = await page.evaluate(() => window.__updates.filter((x) => x.tbl === 'household_info').pop());
+    ok('pages: + saves the partner’s shared item, count 2, aisle kept', u && u.ids[0] === 'u2/k2' && JSON.parse(u.patch.value).n === 2 && JSON.parse(u.patch.value).c === 'pantry', JSON.stringify(u));
+    ok('pages: chores still only chores', !(await page.evaluate(() => window.HivoraDisplay.data.chores.some((c) => c.id === 'k1'))));
+    ok('pages: no errors', !errors.length, errors.join(' | '));
     await ctx.close(); }
   await browser.close(); server.close();
   let bad = 0; results.forEach(([n, c, d]) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + d)); });
