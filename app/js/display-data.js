@@ -51,6 +51,9 @@ function shape(rows, now) {
   // Meals: only once the database has the meal planner (rows.meals present); before that the tile says "coming soon".
   const planned = Array.isArray(rows.meals) ? rows.meals.map((row) => fromRow('meals', { ...row, day: row.day })).filter((m) => m.kind === 'plan') : null;
   const mealBits = planned ? selectMeals(planned, today) : { meals: null, tomorrow: null };
+  // 0.104.0 pages: kitchen stock and six weeks of meals (migration 043's display_extra; null = not there yet).
+  const extraMeals = rows.extra && Array.isArray(rows.extra.meals) ? rows.extra.meals.map((row) => fromRow('meals', { ...row, day: row.day })).filter((m) => m.kind === 'plan') : null;
+  const stock = rows.stock === undefined ? null : (rows.stock || []).map((row) => ({ ...fromRow('household_info', row), ownerId: row.user_id })).filter((s) => s && s.kind === 'stock');
   return {
     live: true,
     household,                                   // kept for ticking
@@ -59,6 +62,9 @@ function shape(rows, now) {
     upcoming: selectUpcoming(reminders, now, 3),
     shopping: selectShopping(shopping),
     meals: mealBits.meals, tomorrow: mealBits.tomorrow,
+    events: reminders,                           // 0.104.0 Calendar page: every appointment and reminder (no bills)
+    mealPlan: extraMeals || planned || [],       // 0.104.0 Calendar page: dinners on the calendar
+    stock,                                       // 0.104.0 Shopping & kitchen page: null until the database has it
     helpers: rows.helpers === undefined ? null : rows.helpers,   // 0.60.0: { kids, pin } (null = database without it yet → placeholder)
     home: p && typeof p.lat === 'number' ? { lat: p.lat, lon: p.lon, name: p.name || '' } : null,
     device: rows.device || null,
@@ -72,17 +78,18 @@ export async function loadAll(conn, now = new Date()) {
     const r = await rpc('display_data', { p_token: conn.token });
     if (r && !r.ok && r.error === 'not_premium') { const e = new Error('not_premium'); e.device = r.device || null; throw e; }
     if (!r || !r.ok) throw new Error(r && r.error === 'not_paired' ? 'not_paired' : 'offline');
-    return shape({ ...r, helpers: await helpersToken(conn) }, now);
+    const [helpers, extra] = await Promise.all([helpersToken(conn), extraToken(conn)]);
+    return shape({ ...r, helpers, extra, stock: extra ? extra.stock : undefined }, now);
   }
   const { client, user } = conn;
   // Kitchen Display is Premium (a Premium partner covers both). Older databases without the check just carry on.
   try { const p = await client.rpc('is_premium', { p_user: user.id }); if (p && !p.error && p.data === false) throw new Error('not_premium'); }
   catch (e) { if (e && e.message === 'not_premium') throw e; }
-  const from = new Date(now); from.setDate(from.getDate() - 1); const to = new Date(now); to.setDate(to.getDate() + 2);
+  const from = new Date(now); from.setDate(from.getDate() - 1); const to = new Date(now); to.setDate(to.getDate() + 42);   // 0.104.0: six weeks for the Calendar page
   // Meals need migration 029; a database without them just means "no meal planner yet" (never a failed refresh).
   const mealsQ = (async () => { try { return await client.from('meals').select('*').eq('kind', 'plan').gte('day', ymd(from)).lte('day', ymd(to)).is('deleted_at', null); } catch (_) { return { error: true }; } })();
   const [hh, appts, rems, shop, prefs, ml] = await Promise.all([
-    live(client.from('household_info').select('*').eq('category', 'chore')),
+    live(client.from('household_info').select('*').in('category', ['chore', 'stock'])),   // 0.104.0: kitchen stock too
     live(client.from('appointments').select('*')),
     live(client.from('reminders').select('*').neq('category', 'bill')),
     live(client.from('shopping_items').select('*')),
@@ -91,7 +98,7 @@ export async function loadAll(conn, now = new Date()) {
   ]);
   for (const r of [hh, appts, rems, shop]) if (r.error) throw r.error;
   const p = prefs && !prefs.error ? prefs.data : null;
-  return shape({ chores: hh.data, appointments: appts.data, reminders: rems.data, shopping: shop.data, meals: ml && !ml.error ? ml.data : undefined,
+  return shape({ chores: hh.data.filter((r) => r.category === 'chore'), stock: hh.data.filter((r) => r.category === 'stock'), appointments: appts.data, reminders: rems.data, shopping: shop.data, meals: ml && !ml.error ? ml.data : undefined,
     helpers: await helpersAccount(conn, now),
     home: p ? { name: p.home_name, lat: p.home_lat, lon: p.home_lon } : null }, now);
 }
@@ -123,6 +130,27 @@ async function helpersAccount(conn, now) {
     });
     return { kids, pin: !!(pin && !pin.error && pin.data && pin.data.pin) };
   } catch (_) { return null; }
+}
+
+/* 0.104.0: kitchen stock + six weeks of meals for a paired display (migration 043). null = database without it yet. */
+async function extraToken(conn) {
+  try { const r = await rpc('display_extra', { p_token: conn.token }); return r && r.ok ? { stock: r.stock || [], meals: r.meals || [] } : null; }
+  catch (_) { return null; }
+}
+
+/** − / + on a kitchen stock item: set its count (0–999). Its aisle is kept. */
+export async function setStock(conn, item, count) {
+  const n = Math.max(0, Math.min(999, Math.round(Number(count) || 0)));
+  if (conn.kind === 'token') {
+    const r = await rpc('display_set_stock', { p_token: conn.token, p_owner: item.ownerId, p_id: item.id, p_count: n });
+    if (!r || !r.ok) throw new Error((r && r.error) || 'not-saved');
+    return;
+  }
+  const { client, user } = conn; const owner = item.ownerId || user.id;
+  const { data, error } = await client.from('household_info').update({ value: JSON.stringify({ n, c: item.cat || 'other' }), updated_at: new Date().toISOString() })
+    .eq('user_id', owner).eq('id', item.id).eq('category', 'stock').select('id');
+  if (error) throw error;
+  if (!data || !data.length) throw new Error('not-saved');
 }
 
 /** Give a star with the parent PIN (or untick a job ticked today) → { ok, removed } or { ok:false, error, left?, wait? }. */

@@ -11,7 +11,8 @@
    ========================================================================== */
 import { mealFocus, MEALS, clockParts, longDate, shortTime, binMessage, resolveTheme, capList, choresSummary, atTime } from './display-logic.js';
 import { fakeData } from './display-fake.js';
-import { connect, loadAll, setChoreDone, loadWeather, addShopping, addEvent, checkVersion, setShoppingGot, removeShopping, clearGot, moneyCall, giveStar } from './display-data.js';
+import { connect, loadAll, setChoreDone, loadWeather, addShopping, addEvent, checkVersion, setShoppingGot, removeShopping, clearGot, moneyCall, giveStar, setStock } from './display-data.js';
+import { PAGES, PAGE_IDS, IDLE_BACK_MS, monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts } from './display-pages-logic.js';
 import { REASONS } from './helpers-logic.js';
 import { ymd, upWhen, isNight, DISPLAY_THEMES, THEME_IDS } from './display-logic.js';
 import { getToken, forgetToken, showPairing } from './display-pair.js';
@@ -34,6 +35,10 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   back: '<path d="M10 6l-6 6 6 6M4 12h16"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>',
+  home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+  minus: '<path d="M5 12h14"/>',
 };
 const icon = (n, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
@@ -45,6 +50,12 @@ let conn = null;                 // { kind: 'account', client, user } signed in 
 let status = { kind: 'sample' }; // sample | live | stale | saving-failed
 let lastOk = null;               // when real data last arrived
 const undo = new Map();          // chore id -> the chore as it was before a tick on this screen (so a second tap can undo it)
+/* 0.104.0 pages: Today · Calendar · Chores & stars · Shopping & kitchen (tabs along the bottom). ?page=cal opens one (tests). */
+let page = PAGE_IDS.includes(params.get('page')) ? params.get('page') : 'today';
+let calOffset = 0;               // months from this month on the Calendar page
+let calSel = '';                 // the day picked on the Calendar page ('' = today)
+let stockAsk = '';               // a stock item that just ran out: "Add it to the shopping list?"
+let lastTouch = Date.now();      // for going back to Today after 2 minutes untouched
 
 /* ---------- look ---------- */
 const LOOK_KEY = 'hivora:display-look';   // the theme chosen on this display (footer › Theme)
@@ -150,18 +161,20 @@ function upcomingHtml() {
 /* The whole shopping list. Tap an item: got it (ticked, moves down) / need it again. × removes it (asks first).
    "Clear all" removes everything already got. The list scrolls if it's long. */
 let shopConfirm = '';   // the item id being removed, or 'got' for Clear all
-function shoppingHtml() {
+function shoppingHtml(full = false) {
   const items = data.shopping || []; const left = items.filter((i) => !i.got).length;
-  const need = items.filter((i) => !i.got), got = items.filter((i) => i.got);
+  // 0.104.0: on Today only the first few "got" items show, then "+N more" (the Shopping & kitchen page has them all)
+  const ts = todayShopping(items, full ? Infinity : 3); const need = ts.need, got = ts.got;
   const row = (i) => shopConfirm === i.id
     ? `<li class="kd-ask"><span class="kd-ask__t">Remove ${esc(i.name)}?</span><button type="button" class="kd-ask__yes" data-shop-remove-yes="${esc(i.id)}">Remove</button><button type="button" class="kd-ask__no" data-shop-keep>Keep</button></li>`
     : `<li class="kd-row"><button type="button" class="kd-item${i.got ? ' is-got' : ''}" data-shop="${esc(i.id)}" aria-pressed="${i.got}" aria-label="${esc(i.name)}: ${i.got ? 'got it. Tap if you need it again' : 'need it. Tap when you’ve got it'}"><span class="kd-box" aria-hidden="true">${i.got ? icon('check', 'ic kd-box__ic') : ''}</span><span class="kd-item__t">${esc(i.name)}</span></button><button type="button" class="kd-x" data-shop-remove="${esc(i.id)}" aria-label="Remove ${esc(i.name)} from the list">${icon('x')}</button></li>`;
   const gotHead = shopConfirm === 'got'
     ? `<div class="kd-ask kd-ask--head"><span class="kd-ask__t">Remove all ${got.length} got ${got.length === 1 ? 'item' : 'items'}?</span><button type="button" class="kd-ask__yes" data-shop-clear-yes>Remove</button><button type="button" class="kd-ask__no" data-shop-keep>Keep</button></div>`
-    : `<div class="kd-subrow"><p class="kd-sub">Got (${got.length}) · tap to need again</p><button type="button" class="kd-clear" data-shop-clear>Clear all</button></div>`;
+    : `<div class="kd-subrow"><p class="kd-sub">Got (${ts.gotCount}) · tap to need again</p><button type="button" class="kd-clear" data-shop-clear>Clear all</button></div>`;
+  const more = ts.moreGot ? `<button type="button" class="kd-more" data-page="shop">+ ${ts.moreGot} more · see the whole list</button>` : '';
   const body = items.length ? `<div class="kd-scroll" tabindex="-1">
       ${need.length ? `<ul class="kd-list kd-shop">${need.map(row).join('')}</ul>` : '<p class="kd-empty">Nothing to buy. Nice.</p>'}
-      ${got.length ? `${gotHead}<ul class="kd-list kd-shop kd-shop--got">${got.map(row).join('')}</ul>` : ''}
+      ${got.length ? `${gotHead}<ul class="kd-list kd-shop kd-shop--got">${got.map(row).join('')}</ul>${more}` : ''}
     </div>` : '<p class="kd-empty">The list is empty. Tap Add to start it.</p>';
   return card('shop', 'cart', 'Shopping list', body, left ? `${left} to get` : (items.length ? 'All got' : ''), 'shop');
 }
@@ -190,14 +203,74 @@ function helpersHtml() {
   return card('kids', 'star', 'Little Helpers', `<div class="kd-scroll kd-scroll--kids"><ul class="kd-list kd-kids kd-kids--live">${h.kids.map(kid).join('')}</ul></div>`, side);
 }
 
+/* ---------- 0.104.0 pages ---------- */
+function tabsHtml() {
+  const n = tabCounts(data); const count = { chores: n.chores, shop: n.shop };
+  return PAGES.map(([k, name]) => `<button type="button" class="kd-tab${k === page ? ' is-on' : ''}" data-page="${k}" aria-pressed="${k === page}">${k === 'today' ? icon('home') : ''}<span class="kd-tab__l">${esc(name)}</span><span class="kd-tab__s" aria-hidden="true">${esc(name.split(' ')[0])}</span>${count[k] ? `<span class="kd-tab__n" aria-label="${count[k]} to do">${count[k]}</span>` : ''}</button>`).join('');
+}
+function calHtml(d) {
+  const today = ymd(d); const mo = monthOf(today, calOffset); const grid = monthGrid(mo.y, mo.m);
+  const from = grid[0][0].date, to = grid[grid.length - 1][6].date;
+  const sel = calSel || today;
+  const ev = eventsByDay({ reminders: data.events || [], meals: data.mealPlan || [] }, from < sel ? from : sel, to > sel ? to : sel);
+  const chip = (e) => `<span class="kd-ev kd-ev--${e.kind}">${e.kind === 'meal' ? 'Tea: ' : ''}${esc(e.title)}</span>`;   // times are in the day panel
+  const cells = grid.map((w) => w.map((c) => {
+    const list = ev[c.date] || []; const shown = list.slice(0, 2), more = list.length - shown.length;
+    return `<button type="button" class="kd-day${c.inMonth ? '' : ' is-out'}${c.date === today ? ' is-today' : ''}${c.date === sel ? ' is-sel' : ''}" data-cal-day="${c.date}" aria-pressed="${c.date === sel}" aria-label="${esc(dayHeading(c.date, today).title)}${list.length ? `, ${list.length} ${list.length === 1 ? 'thing' : 'things'}` : ''}">
+      <span class="kd-day__n">${c.day}</span>${shown.map(chip).join('')}${more > 0 ? `<span class="kd-ev kd-ev--more">+${more} more</span>` : ''}</button>`;
+  }).join('')).join('');
+  const h = dayHeading(sel, today); const list = ev[sel] || [];
+  const rows = list.map((e) => `<li class="kd-dayp__it"><span class="kd-dayp__tm">${e.kind === 'meal' ? 'Tea' : e.time ? esc(shortTime(e.time)) : 'All day'}</span><span class="kd-dayp__t">${esc(e.title)}</span>${e.repeat ? '<span class="kd-dayp__tag">Repeats</span>' : ''}</li>`).join('');
+  return `<section class="kd-card kd-card--cal" aria-labelledby="kd-cal-h">
+      <div class="kd-cal__head"><button type="button" class="kd-arrow" data-cal-move="-1" aria-label="Previous month">${icon('left')}</button>
+        <h2 id="kd-cal-h" class="kd-cal__month">${esc(mo.label)}</h2>
+        <button type="button" class="kd-arrow" data-cal-move="1" aria-label="Next month">${icon('right')}</button>
+        ${calOffset || calSel ? '<button type="button" class="kd-btn kd-cal__today" data-cal-today>Today</button>' : ''}</div>
+      <div class="kd-cal__dow" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<span>${x}</span>`).join('')}</div>
+      <div class="kd-cal__grid" style="--kd-weeks:${grid.length}">${cells}</div>
+    </section>
+    <section class="kd-card kd-card--dayp" aria-labelledby="kd-dayp-h">
+      <h2 id="kd-dayp-h">${icon('cal')}<span>${esc(h.title)}</span>${h.rel ? `<small>${esc(h.rel)}</small>` : ''}</h2>
+      <p class="kd-dayp__big">${list.length ? `${list.length} ${list.length === 1 ? 'thing' : 'things'}` : 'Nothing on'}</p>
+      <div class="kd-scroll">${list.length ? `<ul class="kd-list kd-dayp">${rows}</ul>` : '<p class="kd-empty">Tap a date to see that day.</p>'}</div>
+      ${sel >= today ? `<button type="button" class="kd-go kd-dayp__add" data-add="event" data-date="${sel}">${icon('plus')}Add to this day</button>` : ''}
+    </section>`;
+}
+function choresPageHtml(d) {
+  const today = ymd(d);
+  const ahead = data.household ? choresAhead(data.household, today) : (data.ahead || []);
+  const rows = (data.chores || []).map((c) => `<li><button type="button" class="kd-chore${c.done ? ' is-done' : ''}" data-chore="${esc(c.id)}" aria-pressed="${c.done}">
+      <span class="kd-tick" aria-hidden="true">${c.done ? icon('check', 'ic kd-tick__ic') : ''}</span><span class="kd-chore__t">${esc(c.title)}</span>${c.who ? `<span class="kd-who">${esc(c.who)}</span>` : ''}</button></li>`).join('');
+  const aheadHtml = ahead.length ? `<p class="kd-sub">Coming up this week</p><ul class="kd-list kd-ahead">${ahead.map((c) => `<li><span class="kd-ahead__t">${esc(c.title)}</span><span class="kd-who">${esc(c.day)}</span></li>`).join('')}</ul>` : '';
+  const left = card('chores', 'check', 'Chores today', `<div class="kd-scroll">${rows ? `<ul class="kd-list kd-chores">${rows}</ul>` : '<p class="kd-empty">No chores today.</p>'}${aheadHtml}</div>`, esc(choresSummary(data.chores)));
+  return `<div class="kd-col">${left}</div><div class="kd-col kd-col--kids">${helpersHtml()}</div>`;
+}
+function stockHtml() {
+  if (data.stock === null || data.stock === undefined) return card('stock', 'home', 'In the kitchen', '<p class="kd-empty">Kitchen stock isn’t on this display yet. It comes with the next Hivora update.</p>');
+  const rows = stockRows(data.stock);
+  if (!rows.length) return card('stock', 'home', 'In the kitchen', '<p class="kd-empty">Nothing here yet. On your phone, tick things off the shopping list and they land in the kitchen.</p>');
+  const low = rows.filter((r) => r.flag).length;
+  const row = (r) => stockAsk === r.id
+    ? `<li class="kd-ask"><span class="kd-ask__t">${esc(r.title)} has run out. Add it to the shopping list?</span><button type="button" class="kd-ask__yes" data-stock-shop="${esc(r.id)}">Add</button><button type="button" class="kd-ask__no" data-stock-no>No</button></li>`
+    : `<li class="kd-stock${r.flag ? ` is-${r.flag}` : ''}"><span class="kd-stock__name"><small>${esc(r.aisle)}</small>${esc(r.title)}${r.flag ? `<span class="kd-flag kd-flag--${r.flag}">${r.flag === 'out' ? 'Out' : 'Last one'}</span>` : ''}</span>
+      <span class="kd-stock__pm"><button type="button" class="kd-pm" data-stock="${esc(r.id)}" data-step="-1" aria-label="One less ${esc(r.title)}"${r.count ? '' : ' disabled'}>${icon('minus')}</button><strong aria-live="polite">${r.count}</strong><button type="button" class="kd-pm" data-stock="${esc(r.id)}" data-step="1" aria-label="One more ${esc(r.title)}">${icon('plus')}</button></span></li>`;
+  return card('stock', 'home', 'In the kitchen', `<div class="kd-scroll"><ul class="kd-list kd-stocks">${rows.map(row).join('')}</ul></div>`, `${rows.length} ${rows.length === 1 ? 'item' : 'items'}${low ? ` · ${low} low` : ''}`);
+}
+function shopPageHtml() { return `<div class="kd-col kd-col--shop">${shoppingHtml(true)}</div><div class="kd-col">${stockHtml()}</div>`; }
+function goPage(p) { if (!PAGE_IDS.includes(p)) return; page = p; calOffset = 0; calSel = ''; stockAsk = ''; render(); const b = document.querySelector(`[data-page="${p}"].kd-tab`); if (b) b.focus({ preventScroll: true }); }
+
 /* ---------- render ---------- */
 function render() {
   const d = now();
   $('#kdHead').innerHTML = headerHtml(d);
   const scrolls = [...document.querySelectorAll('.kd-scroll')].map((x) => x.scrollTop);   // keep the lists where they were
-  $('#kdGrid').innerHTML = `<div class="kd-col kd-col--a">${mealsHtml(d)}${upcomingHtml()}</div>
+  document.documentElement.dataset.kdPage = page;
+  $('#kdGrid').className = `kd-grid kd-grid--${page}`;
+  $('#kdGrid').innerHTML = page === 'cal' ? calHtml(d) : page === 'chores' ? choresPageHtml(d) : page === 'shop' ? shopPageHtml()
+    : `<div class="kd-col kd-col--a">${mealsHtml(d)}${upcomingHtml()}</div>
     <div class="kd-col kd-col--b${data.helpers && data.helpers.kids && data.helpers.kids.length ? ' kd-col--kids' : ''}">${choresHtml()}${helpersHtml()}</div>
     <div class="kd-col kd-col--shop">${shoppingHtml()}</div>`;
+  const tabs = $('#kdTabs'); if (tabs) tabs.innerHTML = tabsHtml();
   document.querySelectorAll('.kd-scroll').forEach((x, i) => { if (scrolls[i]) x.scrollTop = scrolls[i]; });
   nightCheck(d);
   $('#kdPlace').textContent = (data.device && data.device.name) || data.place || 'Our kitchen';
@@ -440,7 +513,7 @@ if (!params.has('sample')) {
 }
 /* ---------- quick add: "+ Add" on the shopping list and on Coming up ---------- */
 const SHOP_QUICK = ['Milk', 'Bread', 'Eggs', 'Butter', 'Bananas', 'Toilet roll'];
-const sheet = { kind: '', added: [], msg: '', day: 0, busy: false, opener: null };
+const sheet = { kind: '', added: [], msg: '', day: 0, date: '', busy: false, opener: null };
 
 /* ---------- 0.56.0: Money, behind the owner's 4-digit PIN. The button only shows once it's turned on in the app.
    The figures stay in memory while they're on screen and are dropped when the sheet closes (after a minute at most). ---------- */
@@ -650,7 +723,7 @@ function sheetHtml() {
   return `<h2 id="kdSheetH">Add to the calendar</h2>
     <form class="kd-form kd-form--event" data-form="event">
       <input class="kd-input" id="kdAddTitle" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="What’s happening?" aria-label="What’s happening">
-      <div class="kd-chips" role="radiogroup" aria-label="Day">${days.map((d) => `<button type="button" class="kd-chip${d.i === sheet.day ? ' is-on' : ''}" role="radio" aria-checked="${d.i === sheet.day}" data-day="${d.i}">${esc(d.label)}</button>`).join('')}</div>
+      ${sheet.date ? `<p class="kd-sub kd-sheet__on">On ${esc(dayHeading(sheet.date, ymd(now())).title)}</p>` : `<div class="kd-chips" role="radiogroup" aria-label="Day">${days.map((d) => `<button type="button" class="kd-chip${d.i === sheet.day ? ' is-on' : ''}" role="radio" aria-checked="${d.i === sheet.day}" data-day="${d.i}">${esc(d.label)}</button>`).join('')}</div>`}
       <label class="kd-time"><span>Time</span><input class="kd-input kd-input--time" id="kdAddTime" type="time" aria-label="Time (leave empty for all day)"><small>Leave empty for all day</small></label>
       <button class="kd-go" type="submit">Add</button>
     </form>
@@ -659,7 +732,8 @@ function sheetHtml() {
 }
 function openSheet(kind, opener) {
   if (kind === 'money') { if (!money.on) return; moneyReset(); moneyIdle(30 * 1000); }
-  Object.assign(sheet, { kind, added: [], msg: '', day: 0, busy: false, opener });
+  const date = opener && opener.dataset && /^\d{4}-\d{2}-\d{2}$/.test(opener.dataset.date || '') ? opener.dataset.date : '';
+  Object.assign(sheet, { kind, added: [], msg: '', day: 0, date, busy: false, opener });
   const host = $('#kdSheet'); host.innerHTML = `<div class="kd-sheet__box${kind === 'theme' ? ' kd-sheet__box--wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="kdSheetH">${sheetHtml()}</div>`; host.hidden = false;
   const f = host.querySelector('.kd-input') || host.querySelector('[aria-checked="true"]') || host.querySelector('[data-pin]') || host.querySelector('[data-star-pick]'); if (f) f.focus();
 }
@@ -679,10 +753,14 @@ async function addEventItem() {
   const t = $('#kdAddTitle'); const title = t ? t.value.replace(/\s+/g, ' ').trim() : '';
   if (!title) { sheetMsg('Type what’s happening first.', true); if (t) t.focus(); return; }
   if (sheet.busy) return; sheet.busy = true;
-  const d = dayChoices()[sheet.day]; const time = ($('#kdAddTime') || {}).value || '';
+  const d = sheet.date ? { date: sheet.date, i: -1, label: '' } : dayChoices()[sheet.day]; const time = ($('#kdAddTime') || {}).value || '';
   try {
     if (conn) { await addEvent(conn, { title, date: d.date, time }); refresh(); }
-    else { data.upcoming = [{ id: `u${Date.now()}`, day: d.i === 0 ? '' : d.label, time, label: title }, ...(data.upcoming || [])]; render(); }
+    else {
+      data.events = [...(data.events || []), { id: `e${Date.now()}`, kind: 'event', title, date: d.date, time, repeat: '' }];
+      if (d.i >= 0) data.upcoming = [{ id: `u${Date.now()}`, day: d.i === 0 ? '' : d.label, time, label: title }, ...(data.upcoming || [])];
+      render();
+    }
     closeSheet();
   } catch (_) { sheet.busy = false; sheetMsg('Couldn’t add that. Check the connection and try again.', true); }
   finally { sheet.busy = false; }
@@ -705,5 +783,46 @@ document.addEventListener('submit', async (e) => {
   else addEventItem();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.kind) closeSheet(); });
+
+/* ---------- 0.104.0 pages: tabs, calendar, kitchen stock, and back to Today after 2 minutes untouched ---------- */
+document.addEventListener('pointerdown', () => { lastTouch = Date.now(); }, true);
+document.addEventListener('keydown', () => { lastTouch = Date.now(); }, true);
+setInterval(() => {
+  if (page !== 'today' && !sheet.kind && Date.now() - lastTouch > (window.__kdIdleMs || IDLE_BACK_MS)) { page = 'today'; calOffset = 0; calSel = ''; stockAsk = ''; render(); }
+}, 1000);
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest) return;
+  const pg = e.target.closest('[data-page]'); if (pg) { goPage(pg.dataset.page); return; }
+  const mv = e.target.closest('[data-cal-move]'); if (mv) { calOffset = Math.max(-12, Math.min(12, calOffset + Number(mv.dataset.calMove))); calSel = ''; render(); const again = document.querySelector(`[data-cal-move="${mv.dataset.calMove}"]`); if (again) again.focus({ preventScroll: true }); return; }
+  if (e.target.closest('[data-cal-today]')) { calOffset = 0; calSel = ''; render(); return; }
+  const day = e.target.closest('[data-cal-day]');
+  if (day) {
+    calSel = day.dataset.calDay; const t = ymd(now()); const mo = monthOf(t, calOffset);
+    if (!calSel.startsWith(`${mo.y}-${String(mo.m).padStart(2, '0')}`)) { const [y, m] = calSel.split('-').map(Number); calOffset = (y - +t.slice(0, 4)) * 12 + (m - +t.slice(5, 7)); }
+    render(); const again = document.querySelector(`[data-cal-day="${calSel}"]`); if (again) again.focus({ preventScroll: true }); return;
+  }
+  const st = e.target.closest('[data-stock]');
+  if (st) {
+    const it = (data.stock || []).find((x) => x.id === st.dataset.stock); if (!it) return;
+    const before = it.count || 0; const next = Math.max(0, Math.min(999, before + Number(st.dataset.step)));
+    if (next === before) return;
+    it.count = next; stockAsk = next === 0 ? it.id : ''; render();
+    const again = document.querySelector(`[data-stock="${CSS.escape(it.id)}"][data-step="${st.dataset.step}"]`) || document.querySelector('[data-stock-shop]'); if (again) again.focus({ preventScroll: true });
+    if (!conn || status.kind === 'pairing') return;
+    try { await setStock(conn, it, next); if (status.kind === 'save') status = { kind: 'live' }; }
+    catch (_) { it.count = before; stockAsk = ''; status = { kind: 'save' }; render(); }
+    return;
+  }
+  if (e.target.closest('[data-stock-no]')) { stockAsk = ''; render(); return; }
+  const ss = e.target.closest('[data-stock-shop]');
+  if (ss) {
+    const it = (data.stock || []).find((x) => x.id === ss.dataset.stockShop); stockAsk = ''; if (!it) { render(); return; }
+    if (!(data.shopping || []).some((s) => !s.got && s.name.toLowerCase() === it.title.toLowerCase())) {
+      try { if (conn) { await addShopping(conn, it.title); refresh(); } else { data.shopping = [{ id: `s${Date.now()}`, name: it.title, got: false }, ...(data.shopping || [])]; } }
+      catch (_) { status = { kind: 'save' }; }
+    }
+    render();
+  }
+});
 
 window.HivoraDisplay = { get data() { return data; }, render, checkMoney: () => checkMoney(true), get money() { return money; }, get star() { return star; } };   // for tests

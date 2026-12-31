@@ -1,0 +1,23 @@
+-- Undo migration 043: remove the two new display functions and put 033's display_version back.
+drop function if exists public.display_extra(text);
+drop function if exists public.display_set_stock(text, uuid, uuid, int);
+create or replace function public.display_version(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare f record; d public.display_devices; v text;
+begin
+  select * into f from public.dm_display_for(p_token);
+  if f.device_id is null then return jsonb_build_object('ok', false, 'error', 'not_paired'); end if;
+  if not public.is_premium(f.owner_id) then return jsonb_build_object('ok', false, 'error', 'not_premium'); end if;
+  select * into d from public.display_devices where id = f.device_id;
+  select concat_ws('|',
+      (select max(synced_at) from public.household_info h where h.category = 'chore' and (h.user_id = f.owner_id or (f.cid is not null and h.circle_id = f.cid))),
+      (select max(synced_at) from public.appointments a where a.user_id = f.owner_id or (f.cid is not null and a.circle_id = f.cid)),
+      (select max(synced_at) from public.reminders r where r.user_id = f.owner_id or (f.cid is not null and r.circle_id = f.cid)),
+      (select max(synced_at) from public.shopping_items s where s.user_id = f.owner_id or (f.cid is not null and s.circle_id = f.cid)),
+      (select max(synced_at) from public.meals m where m.user_id = f.owner_id or (f.cid is not null and m.circle_id = f.cid)),
+      (select max(synced_at) from public.helpers x where x.user_id = f.owner_id or (f.cid is not null and x.circle_id = f.cid)),
+      coalesce(f.cid::text, '-'), d.name, d.night_start, d.night_end, current_date)
+    into v;
+  return jsonb_build_object('ok', true, 'v', md5(v));
+end;
+$$;

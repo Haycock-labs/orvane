@@ -1,0 +1,63 @@
+// Run: node tests/display_pages_logic_test.mjs — 0.104.0 kitchen display pages (pure logic).
+import { monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, PAGE_IDS } from '../app/js/display-pages-logic.js';
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+ok(eq(PAGE_IDS, ['today', 'cal', 'chores', 'shop']), 'four pages, Today first');
+const jan = monthOf('2026-12-31', 1);
+ok(jan.label === 'January 2027' && jan.y === 2027 && jan.m === 1, 'next month from 31 Dec is January 2027');
+ok(monthOf('2026-12-31', -12).label === 'December 2025' && monthOf('2026-01-15', -1).label === 'December 2025', 'months go back across years');
+const g = monthGrid(2027, 1);
+ok(g.length === 5 && g[0][0].date === '2026-12-28' && !g[0][0].inMonth && g[0][4].date === '2027-01-01' && g[0][4].inMonth, 'Jan 2027: Monday 28 Dec first, Fri 1 Jan');
+ok(g[4][6].date === '2027-01-31' && g.every((w) => w.length === 7), 'ends Sunday 31 Jan, whole weeks');
+const feb = monthGrid(2027, 2); ok(feb.length === 4 && feb[0][0].date === '2027-02-01', 'Feb 2027 starts on a Monday: 4 rows');
+ok(monthGrid(2026, 8).length === 6, 'Aug 2026 needs 6 rows');
+
+const ev = eventsByDay({
+  reminders: [
+    { id: 'a', kind: 'event', title: 'Dentist', date: '2027-01-09', time: '10:30' },
+    { id: 'b', kind: 'event', title: 'Swimming', date: '2026-12-03', time: '18:30', repeat: 'weekly' },
+    { id: 'c', kind: 'bill', title: 'Rent', date: '2027-01-01' },
+    { id: 'd', kind: 'reminder', title: 'Done thing', date: '2027-01-05', done: true },
+    { id: 'e', kind: 'reminder', title: 'Car tax', date: '2027-01-09', time: '' },
+    { id: 'f', kind: 'event', title: 'Out of range', date: '2027-03-01' },
+  ],
+  meals: [{ id: 'm', kind: 'plan', title: 'Fish pie', date: '2027-01-09', slot: 'dinner' }, { id: 'n', kind: 'plan', title: 'Porridge', date: '2027-01-09', slot: 'breakfast' }],
+}, '2026-12-28', '2027-01-31');
+ok(eq(ev['2027-01-09'].map((e) => e.title), ['Car tax', 'Dentist', 'Fish pie']), 'all day first, then by time, tea last: ' + JSON.stringify(ev['2027-01-09']));
+ok(ev['2027-01-09'][2].kind === 'meal' && ev['2027-01-09'][0].kind === 'reminder', 'kinds');
+ok(['2026-12-31', '2027-01-07', '2027-01-14', '2027-01-21', '2027-01-28'].every((d) => ev[d] && ev[d][0].title === 'Swimming' && ev[d][0].repeat), 'weekly repeat on every Thursday shown');
+ok(!ev['2027-01-01'] && !ev['2027-01-05'], 'no bills, nothing done');
+ok(!Object.values(ev).flat().some((e) => e.title === 'Out of range' || e.title === 'Porridge'), 'outside the range / not dinner: left out');
+
+ok(eq(dayHeading('2027-01-01', '2026-12-31'), { title: 'Friday 1 January', rel: 'Tomorrow' }), 'tomorrow heading');
+ok(dayHeading('2026-12-31', '2026-12-31').rel === 'Today' && dayHeading('2026-12-30', '2026-12-31').rel === 'Yesterday' && dayHeading('2027-01-09', '2026-12-31').rel === '', 'relative words');
+
+const ahead = choresAhead([
+  { id: '1', kind: 'chore', title: 'Change the beds', due: '2027-01-02', every: 'weekly' },
+  { id: '2', kind: 'chore', title: 'Bins', due: '2027-01-01' },
+  { id: '3', kind: 'chore', title: 'Today one', due: '2026-12-31' },
+  { id: '4', kind: 'chore', title: 'Far', due: '2027-01-20' },
+  { id: '5', kind: 'chore', title: 'Done', due: '2027-01-03', done: true },
+  { id: '6', kind: 'note', title: 'Wifi' }, { id: '7', kind: 'chore', title: 'Any time' },
+], '2026-12-31');
+ok(eq(ahead.map((c) => `${c.title}:${c.day}`), ['Bins:Tomorrow', 'Change the beds:Sat']), 'next 7 days only, soonest first: ' + JSON.stringify(ahead));
+
+const st = stockRows([
+  { id: 'a', kind: 'stock', title: 'Orange juice', count: 0, cat: 'drinks' }, { id: 'b', kind: 'stock', title: 'milk', count: 1, cat: 'dairy' },
+  { id: 'c', kind: 'stock', title: 'Beans', count: 4, cat: 'pantry' }, { id: 'd', kind: 'stock', title: 'Apples', count: 3, cat: 'produce' },
+  { id: 'e', kind: 'stock', title: 'Eggs', count: 6, cat: 'dairy' }, { id: 'f', kind: 'stock', title: 'Odd', count: 2, cat: 'nope' }, { id: 'g', kind: 'note', title: 'x' },
+]);
+ok(eq(st.map((s) => s.title), ['Apples', 'Eggs', 'milk', 'Beans', 'Odd', 'Orange juice']), 'by aisle (app order), A–Z, run out last: ' + JSON.stringify(st.map((s) => s.title)));
+ok(st.find((s) => s.id === 'a').flag === 'out' && st.find((s) => s.id === 'b').flag === 'last' && st.find((s) => s.id === 'c').flag === '', 'Out / Last one flags');
+ok(st.find((s) => s.id === 'f').cat === 'other' && st.find((s) => s.id === 'f').aisle === 'Other' && st.find((s) => s.id === 'c').aisle === 'Cupboard', 'aisle names');
+ok(stockRows([{ id: 'z', kind: 'stock', title: 'Big', count: 5000 }])[0].count === 999 && stockRows(null).length === 0, 'clamped; null safe');
+
+const items = [{ id: 1, got: false }, { id: 2, got: true }, { id: 3, got: true }, { id: 4, got: true }, { id: 5, got: true }, { id: 6, got: true }];
+const ts = todayShopping(items);
+ok(ts.need.length === 1 && ts.got.length === 3 && ts.moreGot === 2 && ts.gotCount === 5, 'Today: all to get, 3 got, +2 more');
+ok(todayShopping(items, Infinity).moreGot === 0 && todayShopping(items, Infinity).got.length === 5, 'Shopping page: every got item');
+
+ok(eq(tabCounts({ chores: [{ done: false }, { done: true }], helpers: { kids: [{ jobs: ['A', 'B'], jobsDone: ['a'] }] }, shopping: [{ got: false }, { got: true }, { got: false }] }), { chores: 2, shop: 2 }), 'tab counts');
+ok(eq(tabCounts({}), { chores: 0, shop: 0 }), 'tab counts with nothing');
+console.log(`display_pages_logic: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
