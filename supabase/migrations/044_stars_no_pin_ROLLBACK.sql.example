@@ -1,0 +1,42 @@
+-- Undo migration 044: the PIN is asked again for kids' stars (033's four functions back as they were).
+create or replace function public.display_give_star(p_token text, p_pin text, p_child uuid, p_name text, p_source text default '') returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare f record; c jsonb;
+begin
+  select * into f from public.dm_display_for(p_token);
+  if f.device_id is null then return jsonb_build_object('ok', false, 'error', 'not_paired'); end if;
+  if not public.is_premium(f.owner_id) then return jsonb_build_object('ok', false, 'error', 'not_premium'); end if;
+  c := public.dm_pin_check(f.owner_id, f.device_id, p_pin);
+  if not (c ->> 'ok')::boolean then return c; end if;
+  return public.dm_give_star(f.owner_id, f.cid, p_child, p_name, p_source);
+end;
+$$;
+
+create or replace function public.helpers_give_star_pin(p_pin text, p_child uuid, p_name text, p_source text default '') returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); c jsonb;
+begin
+  if uid is null then return jsonb_build_object('ok', false, 'error', 'not_signed_in'); end if;
+  if not public.is_premium(uid) then return jsonb_build_object('ok', false, 'error', 'not_premium'); end if;
+  c := public.dm_pin_check(uid, uid, p_pin);
+  if not (c ->> 'ok')::boolean then return c; end if;
+  return public.dm_give_star(uid, (select public.my_circle_id()), p_child, p_name, p_source);
+end;
+$$;
+
+create or replace function public.display_helpers(p_token text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare f record;
+begin
+  select * into f from public.dm_display_for(p_token);
+  if f.device_id is null then return jsonb_build_object('ok', false, 'error', 'not_paired'); end if;
+  if not public.is_premium(f.owner_id) then return jsonb_build_object('ok', false, 'error', 'not_premium'); end if;
+  return jsonb_build_object('ok', true, 'kids', public.dm_helpers_for(f.owner_id, f.cid),
+    'pin', exists (select 1 from public.display_money where owner_id = f.owner_id), 'today', public.dm_uk_today());
+end;
+$$;
+
+create or replace function public.helpers_pin_status() returns jsonb
+language sql security definer set search_path = '' as $$
+  select jsonb_build_object('ok', true, 'pin', exists (select 1 from public.display_money where owner_id = auth.uid()))
+$$;

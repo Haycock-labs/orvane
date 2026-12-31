@@ -104,3 +104,27 @@ export function tabCounts(data) {
   const kids = ((data.helpers && data.helpers.kids) || []).reduce((n, k) => n + (k.jobs || []).filter((j) => !(k.jobsDone || []).some((d) => d.toLowerCase() === j.toLowerCase())).length, 0);
   return { chores: chores + kids, shop: (data.shopping || []).filter((i) => !i.got).length };
 }
+
+/* ---------- 0.105.0 kids: pictures on jobs and reasons, and the star party ---------- */
+const PICTURES = [
+  [/teeth|tooth/, '🪥'], [/\bbed\b|bedtime|sleep/, '🛏️'], [/toy|lego/, '🧸'], [/table|plate|dish|cutlery/, '🍽️'],
+  [/feed|pet|cat|dog|luna|fish|hamster|rabbit/, '🐾'], [/dress|clothes|uniform|pyjama|pajama/, '👕'], [/shoe|sock|coat/, '👟'],
+  [/read|book/, '📚'], [/homework|spelling|writ|maths|school/, '✏️'], [/wash|hands|soap/, '🧼'], [/bath|shower/, '🛁'],
+  [/laundry|washing basket|wash basket/, '🧺'], [/bin|rubbish|recycl/, '🗑️'], [/plant|water the|garden/, '🪴'],
+  [/breakfast|eat|food|veg|dinner|lunch/, '🥦'], [/hair|brush my hair/, '💇'], [/bag|packed/, '🎒'], [/shop/, '🛒'],
+  [/kind|share|nice|love/, '💛'], [/help/, '🤝'], [/listen/, '👂'], [/tid|clean|hoover|sweep|dust/, '🧹'], [/tried|brave|new/, '🌟'],
+];
+/** A picture for a job or reason: "Brush my teeth" → 🪥, "Feed Luna" → 🐾. Anything else → ⭐. */
+export function jobPicture(name) {
+  const s = String(name || '').toLowerCase();
+  for (const [re, pic] of PICTURES) if (re.test(s)) return pic;
+  return '⭐';
+}
+const CHEERS = ['Woohoo', 'Superstar', 'Star-tastic', 'High five', 'Legend', 'You rock', 'Amazing', 'Brilliant', 'Boom'];
+/** What the star party says. n picks the cheer (so tests can fix it). Goal reached gets its own line. */
+export function starCheer(kid, n = Math.floor(Math.random() * CHEERS.length)) {
+  const name = (kid && kid.name) || '';
+  const left = kid ? Math.max(0, (kid.goal || 0) - (kid.stars || 0)) : 1;
+  if (kid && left === 0) return { big: `GOAL! ${name}!`, small: kid.prize ? `${kid.prize} time! 🎉` : 'You did it! 🎉', goal: true };
+  return { big: `${CHEERS[Math.abs(n) % CHEERS.length]}, ${name}!`, small: `${left} more ${left === 1 ? 'star' : 'stars'}${kid && kid.prize ? ` for ${kid.prize}` : ' to go'}`, goal: false };
+}

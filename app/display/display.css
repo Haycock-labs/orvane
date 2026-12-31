@@ -569,3 +569,36 @@ html[data-kd-size="l"] .kd-meals--live .kd-meal.is-past:not(.is-focus) { display
 .kd-tab.is-on, .kd-day.is-sel, .kd-dayp__add, .kd-stocks .kd-ask__yes { background: var(--accent); color: var(--bg-solid); }
 .kd-day.is-sel .kd-ev { background: rgba(0, 0, 0, 0.16); color: inherit; }
 .kd-tab.is-on .kd-tab__n { background: rgba(0, 0, 0, 0.16); }
+
+/* ---------- 0.105.0: pictures on the kids' jobs, and the star party ---------- */
+.kd-pic { flex: none; font-size: 1.35em; line-height: 1; }
+.kd-chip .kd-pic { margin-right: 0.35rem; }
+.kd-grid--chores .kd-card--kids .kd-lh__job .kd-pic { font-size: 2.2rem; }
+.kd-grid--chores .kd-card--kids .kd-lh__job { min-height: max(56px, 5rem); }
+.kd-party { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; overflow: hidden; background: rgba(6, 10, 30, 0.72); cursor: pointer; animation: kd-party-in 0.25s ease-out; }
+.kd-party__mid { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; color: #fff; }
+.kd-party__star .kd-star { width: 22rem; height: 22rem; filter: drop-shadow(0 0 2.5rem rgba(255, 201, 61, 0.8)); animation: kd-party-star 1.1s cubic-bezier(.2, 1.6, .4, 1) both, kd-party-spin 3.5s linear 1.1s infinite; }
+.kd-party__kid { position: absolute; top: 7.4rem; font-size: 7rem; line-height: 1; animation: kd-party-kid 0.7s ease-in-out 0.5s infinite alternate; }
+.kd-party__big { margin: 1rem 0 0; font-family: var(--display); font-size: 6rem; font-weight: 500; letter-spacing: -0.02em; text-shadow: 0 0.4rem 1.6rem rgba(0, 0, 0, 0.5); animation: kd-party-pop 0.6s cubic-bezier(.2, 1.8, .4, 1) 0.35s both; }
+.kd-party__small { margin: 0.6rem 0 0; font-size: 2.2rem; font-weight: 700; opacity: 0.92; animation: kd-party-pop 0.6s ease-out 0.6s both; }
+.kd-party__bit { position: absolute; top: -4rem; left: var(--x); font-size: calc(2.6rem * var(--s)); animation: kd-party-fall 3.2s linear var(--d) forwards; }
+.kd-party.is-goal { background: radial-gradient(circle at 50% 45%, rgba(255, 196, 61, 0.55), rgba(6, 10, 30, 0.85) 70%); }
+.kd-party.is-goal .kd-party__big { font-size: 7.5rem; color: #ffe08a; }
+@keyframes kd-party-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes kd-party-star { 0% { transform: scale(0) rotate(-200deg); } 70% { transform: scale(1.25) rotate(15deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes kd-party-spin { 0%, 100% { transform: rotate(0) scale(1); } 50% { transform: rotate(12deg) scale(1.06); } }
+@keyframes kd-party-kid { from { transform: translateY(0) rotate(-10deg); } to { transform: translateY(-1.6rem) rotate(10deg); } }
+@keyframes kd-party-pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
+@keyframes kd-party-fall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(110vh) rotate(var(--r)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .kd-party, .kd-party * { animation: none !important; } .kd-party__bit { display: none; } }
+.kd-party { background: rgba(6, 10, 30, 0.9); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.kd-party.is-goal { background: radial-gradient(circle at 50% 45%, rgba(120, 84, 0, 0.92), rgba(6, 10, 30, 0.95) 70%); }
+/* one line for the bottom bar on landscape screens: the status text gives way first ("● Live…") */
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
+  .kd-foot { flex-wrap: nowrap; gap: 0.6rem; }
+  .kd-foot > .kd-btn, .kd-foot > .kd-tabs, .kd-foot > .kd-mark { flex: none; }
+  .kd-foot .kd-status { display: block; flex: 0 1 auto; min-width: 2rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .kd-foot .kd-status .kd-live { display: inline-block; vertical-align: middle; margin-right: 0.5rem; }
+  .kd-foot .kd-spacer { flex: 1 1 0; min-width: 0; }
+  .kd-tab { padding: 0 0.95rem; font-size: 1.3rem; }
+}

@@ -18,6 +18,7 @@ const SHOTS = process.env.SHOTS; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: tru
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...extra }); const page = await ctx.newPage();
     const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto(base + q + (q.includes('?') ? '&' : '?') + 'sample'); await page.waitForSelector('.kd-card--chores'); await page.waitForTimeout(250);
+    await page.evaluate(() => { window.HivoraDisplay.data.helpers.starPin = true; });   // 0.105.0: this file checks the PIN path (a database without 044); no-PIN is in display_pages_ui_test
     return { ctx, page, errors };
   };
   const { ctx, page, errors } = await open(1280, 800, '?theme=day&at=10:00');

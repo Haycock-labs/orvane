@@ -1,5 +1,7 @@
 -- Little Helpers on the kitchen display (migration 033). Run on a SCRATCH database after ALL migrations:
 --   psql -v ON_ERROR_STOP=1 -d <scratch> -f supabase/tests/display_helpers_test.sql      (one transaction, rolled back)
+-- 044 (Dec 2026) takes the PIN off stars, so the PIN checks below hold only for a database WITHOUT 044 (migrations up to 043).
+-- With 044 applied, run supabase/tests/stars_no_pin_test.sql instead.
 \set ON_ERROR_STOP 1
 begin;
 insert into auth.users (id, email) values
