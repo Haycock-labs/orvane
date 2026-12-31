@@ -60,6 +60,17 @@ const txt = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {}
   await page.waitForFunction(() => /1 paired/.test((document.querySelector('#hhKdStatus') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
   ok('the right code pairs it: card shows "1 paired · Kitchen tablet", form closes', /1 paired · Kitchen tablet/.test(await txt(page, '#hhDisplay')) && !(await page.$('#hhKdForm')), await txt(page, '#hhDisplay'));
   ok('…the device row belongs to me, with the name I gave', await page.evaluate(() => { const d = window.__be.settings.display_devices; return d.length === 1 && d[0].owner_id === 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' && d[0].name === 'Kitchen tablet'; }));
+  // 0.106.0: a message on the display
+  ok('message box shows once a display is paired', !!(await page.$('#hhKdMsgIn')) && /stays on the display/.test(await txt(page, '#hhDisplay')));
+  await page.fill('#hhKdMsgIn', 'Good luck at school Sam ❤️'); await page.click('[data-action="kd-msg-save"]'); await page.waitForTimeout(150);
+  ok('Show it: saved as the household message, card says it’s showing', await page.evaluate(() => { const b = window.DAYMATE.Store.state.household.filter((h) => h.kind === 'board' && !h.deletedAt); return b.length === 1 && b[0].title === 'Good luck at school Sam ❤️'; })
+    && /Showing now: “Good luck at school Sam ❤️”/.test(await txt(page, '#hhDisplay')));
+  await page.evaluate(async () => { const { session } = await import('./js/session.js'); await session.sync.sync(); });
+  ok('…synced as a household_info "board" row', await page.evaluate(() => (window.__be.tables.household_info || []).some((r) => r.category === 'board' && r.label === 'Good luck at school Sam ❤️' && !r.deleted_at)));
+  await page.fill('#hhKdMsgIn', 'Parcel coming today'); await page.press('#hhKdMsgIn', 'Enter'); await page.waitForTimeout(150);
+  ok('changing it keeps just one message', await page.evaluate(() => { const b = window.DAYMATE.Store.state.household.filter((h) => h.kind === 'board' && !h.deletedAt); return b.length === 1 && b[0].title === 'Parcel coming today'; }));
+  await page.click('[data-action="kd-msg-clear"]'); await page.waitForTimeout(150);
+  ok('Clear removes it', await page.evaluate(() => !window.DAYMATE.Store.state.household.some((h) => h.kind === 'board' && !h.deletedAt)) && !(await page.$('[data-action="kd-msg-clear"]')));
   // the QR code's link
   await page.evaluate(() => { window.location.hash = '#/pair/654321'; });
   await page.waitForSelector('#hhKdForm', { timeout: 4000 }).catch(() => {});

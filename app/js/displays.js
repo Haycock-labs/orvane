@@ -49,7 +49,7 @@ export const displayAddress = (here = location.href) => new URL('../display/', n
 export function initDisplays(DM) {
   const { Account, UI, confirmDialog } = DM;
   const { $, esc, icon } = DM.helpers;
-  const st = { list: null, unavailable: false, loading: false, open: false, busy: false, msg: '', code: '', name: 'Kitchen display' };
+  const st = { list: null, unavailable: false, loading: false, open: false, busy: false, msg: '', code: '', name: 'Kitchen display', msgDraft: null };
 
   const client = () => session.client;
   const missing = (error) => /could not find|PGRST202|PGRST205|42P01|does not exist|404/i.test(`${error && error.code} ${error && error.message}`);
@@ -63,6 +63,21 @@ export function initDisplays(DM) {
       else { st.unavailable = false; st.list = data || []; }
     } catch (_) { /* offline: keep what we had */ }
     st.loading = false; draw();
+  }
+
+  /* ---------- 0.106.0 the message board ---------- */
+  const boards = () => ((DM.Store.state && DM.Store.state.household) || []).filter((h) => h && h.kind === 'board' && !h.deletedAt);
+  const boardNow = () => boards().sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))[0] || null;
+  function saveMessage() {
+    const text = String(($('#hhKdMsgIn') || {}).value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!text) { clearMessage(); return; }
+    boards().forEach((b) => DM.Store.remove('household', b.id));
+    DM.Store.add('household', { kind: 'board', title: text, text: '' });
+    st.msgDraft = null; UI.toast('On the display in a few seconds'); draw();
+  }
+  function clearMessage() {
+    const had = boards(); had.forEach((b) => DM.Store.remove('household', b.id));
+    st.msgDraft = null; if (had.length) UI.toast('Message cleared'); draw();
   }
 
   /* ---------- Household card ---------- */
@@ -85,16 +100,22 @@ export function initDisplays(DM) {
         ${setupGuideHtml(displayAddress(), esc)}
         <div class="hh-kd__btns"><button type="button" class="btn btn--primary" data-action="kd-approve"${st.busy ? ' disabled' : ''}>${st.busy ? 'Pairing…' : 'Pair display'}</button><button type="button" class="btn btn--ghost" data-action="kd-cancel">Cancel</button></div>
       </div>` : '';
+    // 0.106.0: a message at the top of the display ("Good luck at school Sam ❤️"), shared with a partner (migration 045)
+    const cur = boardNow();
+    const msgBox = list.length ? `<div class="hh-kd__msg">
+        <label class="field"><span class="field__label">Message on the display</span><input class="input" id="hhKdMsgIn" maxlength="80" enterkeyhint="done" placeholder="Good luck at school Sam ❤️" value="${esc(st.msgDraft != null ? st.msgDraft : cur ? cur.title : '')}"></label>
+        <div class="hh-kd__row"><button type="button" class="btn btn--primary btn--sm" data-action="kd-msg-save">${cur ? 'Change message' : 'Show it'}</button>${cur ? '<button type="button" class="btn btn--ghost btn--sm" data-action="kd-msg-clear">Clear</button>' : ''}</div>
+        <p class="fine">${cur ? `Showing now: “${esc(cur.title)}”` : 'It stays on the display until you clear it.'}</p></div>` : '';
     return `${head}<div class="hh-kd__row"><span class="hh-kd__status" id="hhKdStatus">${esc(status)}</span>
       ${st.open || st.unavailable ? '' : `<button type="button" class="btn btn--primary btn--sm" data-action="kd-setup">Set up display</button>`}
       ${list.length ? '<a class="btn btn--ghost btn--sm" href="#/more/displays">Manage</a>' : ''}</div>
-      ${form}<p class="share__msg" id="hhKdMsg" role="status" aria-live="polite"${st.msg ? '' : ' hidden'}>${esc(st.msg)}</p>`;
+      ${msgBox}${form}<p class="share__msg" id="hhKdMsg" role="status" aria-live="polite"${st.msg ? '' : ' hidden'}>${esc(st.msg)}</p>`;
   }
   function drawCard() {
     const host = $('#hhDisplay'); if (!host) return;
     const html = cardHtml();
     if (host.dataset.html === html) return;
-    const typing = document.activeElement && ['hhKdCode', 'hhKdName'].includes(document.activeElement.id) ? document.activeElement.id : '';
+    const typing = document.activeElement && ['hhKdCode', 'hhKdName', 'hhKdMsgIn'].includes(document.activeElement.id) ? document.activeElement.id : '';
     host.dataset.html = html; host.innerHTML = html;
     if (typing) { const el = document.getElementById(typing); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
   }
@@ -154,9 +175,14 @@ export function initDisplays(DM) {
     'kd-cancel': () => { Object.assign(st, { open: false, msg: '', code: '' }); draw(); },
     'kd-approve': () => approve(),
     'kd-remove': (el) => remove(el.dataset.id),
+    'kd-msg-save': () => saveMessage(),
+    'kd-msg-clear': () => clearMessage(),
   });
-  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'hhKdCode') st.code = e.target.value; if (e.target && e.target.id === 'hhKdName') st.name = e.target.value; });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && ['hhKdCode', 'hhKdName'].includes(e.target.id)) { e.preventDefault(); approve(); } });
+  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'hhKdCode') st.code = e.target.value; if (e.target && e.target.id === 'hhKdName') st.name = e.target.value; if (e.target && e.target.id === 'hhKdMsgIn') st.msgDraft = e.target.value; });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target && e.target.id === 'hhKdMsgIn') { e.preventDefault(); saveMessage(); return; }
+    if (e.key === 'Enter' && e.target && ['hhKdCode', 'hhKdName'].includes(e.target.id)) { e.preventDefault(); approve(); }
+  });
   document.addEventListener('change', (e) => {
     const f = e.target && e.target.dataset && e.target.dataset.kdField; if (!f) return;
     const id = e.target.closest('[data-dev]').dataset.dev;

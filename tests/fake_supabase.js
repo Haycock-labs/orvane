@@ -49,7 +49,7 @@ window.makeFakeBackend = () => {
         }
         const store = tables[this.t] || settings[this.t];
         if (!store) return { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public." + this.t + "'" } };
-        const own = (r) => ((this.t === 'shopping_items' || this.t === 'meals' || this.t === 'helpers' || (this.t === 'household_info' && (['note', 'date', 'chore', 'stock'].includes(r.category) || (be.eventsBills && r.category === 'amount') || (be.incomeShare && r.category === 'income'))) || (be.eventsBills && (this.t === 'appointments' || this.t === 'reminders'))) && r.circle_id && r.circle_id === myCircle())
+        const own = (r) => ((this.t === 'shopping_items' || this.t === 'meals' || this.t === 'helpers' || (this.t === 'household_info' && (['note', 'date', 'chore', 'stock', 'board'].includes(r.category) || (be.eventsBills && r.category === 'amount') || (be.incomeShare && r.category === 'income'))) || (be.eventsBills && (this.t === 'appointments' || this.t === 'reminders'))) && r.circle_id && r.circle_id === myCircle())
           || (be.jointMoney && r.circle_id && r.circle_id === myCircle() && (this.t === 'receipts' || (this.t === 'household_info' && ['spend', 'balance'].includes(r.category))) && circles.members.some((m) => m.uid === r.user_id && m.cid === r.circle_id && m.shareMoney)) /* 040 Joint account */ || r[tables[this.t] ? 'user_id' : (this.t === 'profiles' ? 'id' : 'user_id')] === uid;
         if (this.op === 'select') {
           let rows = store.filter(own).filter((r) => this.filters.every((f) => f(r)));

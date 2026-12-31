@@ -12,7 +12,7 @@
 import { mealFocus, MEALS, clockParts, longDate, shortTime, binMessage, resolveTheme, capList, choresSummary, atTime } from './display-logic.js';
 import { fakeData } from './display-fake.js';
 import { connect, loadAll, setChoreDone, loadWeather, addShopping, addEvent, checkVersion, setShoppingGot, removeShopping, clearGot, moneyCall, giveStar, setStock } from './display-data.js';
-import { PAGES, PAGE_IDS, IDLE_BACK_MS, monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, jobPicture, starCheer } from './display-pages-logic.js';
+import { PAGES, PAGE_IDS, IDLE_BACK_MS, monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, jobPicture, starCheer, morningLine, jobsDone } from './display-pages-logic.js';
 import { REASONS } from './helpers-logic.js';
 import { ymd, upWhen, isNight, DISPLAY_THEMES, THEME_IDS } from './display-logic.js';
 import { getToken, forgetToken, showPairing } from './display-pair.js';
@@ -55,6 +55,7 @@ let page = PAGE_IDS.includes(params.get('page')) ? params.get('page') : 'today';
 let calOffset = 0;               // months from this month on the Calendar page
 let calSel = '';                 // the day picked on the Calendar page ('' = today)
 let stockAsk = '';               // a stock item that just ran out: "Add it to the shopping list?"
+let kidSel = '';                 // 0.106.0: the child shown on the Kids page ('' = the first)
 let lastTouch = Date.now();      // for going back to Today after 2 minutes untouched
 
 /* ---------- look ---------- */
@@ -113,11 +114,16 @@ function clockHtml(d) {
 }
 function headerHtml(d) {
   const w = data.weather; const bin = binMessage(data.bin, d);
+  const morning = page === 'today' ? morningLine({ upcoming: data.upcoming, bin: data.bin, weather: data.weather }, d) : '';
   return `<div class="kd-when">
       <div class="kd-clock" id="kdClock" role="timer" aria-live="off">${clockHtml(d)}</div>
       <div class="kd-date"><span id="kdDate">${esc(longDate(d))}</span>${w ? `<span class="kd-weather">${icon(w.icon || 'cloud')}${esc(`${Math.round(w.temp)}° · ${w.text}`)}</span>` : ''}</div>
+      ${morning ? `<p class="kd-morning"><span aria-hidden="true">☀️</span> <b>Today:</b> ${esc(morning)}</p>` : ''}
     </div>
-    ${bin ? `<div class="kd-bin" role="status">${icon('bin', 'ic kd-bin__ic')}<span><strong>${esc(bin.title)}</strong>${bin.sub ? `<small>${esc(bin.sub)}</small>` : ''}</span></div>` : ''}`;
+    <div class="kd-head__side">
+    ${data.message ? `<div class="kd-msg" role="note"><span class="kd-msg__ic" aria-hidden="true">💬</span><span class="kd-msg__t">${esc(data.message)}</span></div>` : ''}
+    ${bin ? `<div class="kd-bin" role="status">${icon('bin', 'ic kd-bin__ic')}<span><strong>${esc(bin.title)}</strong>${bin.sub ? `<small>${esc(bin.sub)}</small>` : ''}</span></div>` : ''}
+    </div>`;
 }
 function card(id, ic, title, inner, side = '', add = '') {
   const btn = add ? `<button type="button" class="kd-add" data-add="${add}" aria-label="Add to ${add === 'shop' ? 'the shopping list' : 'the calendar'}">${icon('plus')}Add</button>` : '';
@@ -206,7 +212,8 @@ function helpersHtml() {
 /* ---------- 0.104.0 pages ---------- */
 function tabsHtml() {
   const n = tabCounts(data); const count = { chores: n.chores, shop: n.shop };
-  return PAGES.map(([k, name]) => `<button type="button" class="kd-tab${k === page ? ' is-on' : ''}" data-page="${k}" aria-pressed="${k === page}">${k === 'today' ? icon('home') : ''}<span class="kd-tab__l">${esc(name)}</span><span class="kd-tab__s" aria-hidden="true">${esc(name.split(' ')[0])}</span>${count[k] ? `<span class="kd-tab__n" aria-label="${count[k]} to do">${count[k]}</span>` : ''}</button>`).join('');
+  const kids = (data.helpers && data.helpers.kids) || [];
+  return PAGES.filter(([k]) => k !== 'kids' || kids.length).map(([k, n]) => [k, k === 'kids' && kids.length === 1 ? kids[0].name : n]).map(([k, name]) => `<button type="button" class="kd-tab${k === page ? ' is-on' : ''}" data-page="${k}" aria-pressed="${k === page}">${k === 'today' ? icon('home') : ''}<span class="kd-tab__l">${esc(name)}</span><span class="kd-tab__s" aria-hidden="true">${esc(name.split(' ')[0])}</span>${count[k] ? `<span class="kd-tab__n" aria-label="${count[k]} to do">${count[k]}</span>` : ''}</button>`).join('');
 }
 function calHtml(d) {
   const today = ymd(d); const mo = monthOf(today, calOffset); const grid = monthGrid(mo.y, mo.m);
@@ -245,6 +252,28 @@ function choresPageHtml(d) {
   const left = card('chores', 'check', 'Chores today', `<div class="kd-scroll">${rows ? `<ul class="kd-list kd-chores">${rows}</ul>` : '<p class="kd-empty">No chores today.</p>'}${aheadHtml}</div>`, esc(choresSummary(data.chores)));
   return `<div class="kd-col">${left}</div><div class="kd-col kd-col--kids">${helpersHtml()}</div>`;
 }
+/* 0.106.0: the Kids page. One child at a time, big enough for a five-year-old: their star chart, their prize, and their
+   jobs as huge picture buttons (tap = done, with the star party). Grown-ups' stuff stays on the other pages. */
+function kidsPageHtml() {
+  const kids = (data.helpers && data.helpers.kids) || []; if (!kids.length) return '';
+  const k = kids.find((x) => x.id === kidSel) || kids[0];
+  const pick = kids.length > 1 ? `<div class="kd-kidpick" role="group" aria-label="Whose page">${kids.map((x) => `<button type="button" class="kd-kidpick__b${x.id === k.id ? ' is-on' : ''}" data-kid-sel="${esc(x.id)}" aria-pressed="${x.id === k.id}"><span aria-hidden="true">${esc(x.emoji || x.name.slice(0, 1))}</span>${esc(x.name)}</button>`).join('')}</div>` : '';
+  const n = Math.min(k.stars, k.goal), left = Math.max(0, k.goal - k.stars);
+  const stars = k.goal <= 12 ? `<div class="kd-kid__stars" role="img" aria-label="${k.stars} of ${k.goal} stars">${Array.from({ length: k.goal }, (_, i) => icon('star', `ic kd-star${i < k.stars ? ' is-on' : ''}`)).join('')}</div>`
+    : `<div class="kd-kid__stars" role="img" aria-label="${k.stars} of ${k.goal} stars">${icon('star', 'ic kd-star is-on')}<b>${k.stars}</b><span>of ${k.goal}</span></div>`;
+  const prize = `<div class="kd-kid__prize"><div class="kd-kid__bar"><span style="width:${Math.round((n / k.goal) * 100)}%"></span></div><p>${left ? `<b>${left}</b> more ${left === 1 ? 'star' : 'stars'}${k.prize ? ` for <b>${esc(k.prize)}</b>` : ''}` : `🎉 <b>${k.prize ? `${esc(k.prize)} time!` : 'Goal reached!'}</b>`}</p></div>`;
+  const doneSet = new Set((k.jobsDone || []).map((j) => j.toLowerCase())); const jd = jobsDone(k);
+  const jobs = (k.jobs || []).length ? `<div class="kd-kid__jobs">${k.jobs.map((j) => { const on = doneSet.has(j.toLowerCase());
+    return `<button type="button" class="kd-kjob${on ? ' is-done' : ''}" data-star-job="${esc(k.id)}" data-job="${esc(j)}" aria-pressed="${on}"><span class="kd-kjob__pic" aria-hidden="true">${jobPicture(j)}</span><span class="kd-kjob__t">${esc(j)}</span><span class="kd-kjob__tick" aria-hidden="true">${on ? icon('check') : '+1 ⭐'}</span></button>`; }).join('')}</div>`
+    : '<p class="kd-empty">No jobs yet. Add some on your phone: Household › Helpers.</p>';
+  return `<section class="kd-card kd-card--kid" data-colour="${esc(k.colour)}" aria-label="${esc(k.name)}’s page">${pick}
+      <div class="kd-kid__top"><span class="kd-kid__av" aria-hidden="true">${esc(k.emoji || k.name.slice(0, 1).toUpperCase())}</span>
+        <div class="kd-kid__main"><h2 class="kd-kid__name">${esc(k.name)}</h2>${stars}${prize}</div>
+        <button type="button" class="kd-kid__give" data-star="${esc(k.id)}">${icon('star')}Star for…</button></div>
+      ${jd.total ? `<p class="kd-kid__today">Jobs today: <b>${jd.done} of ${jd.total}</b>${jd.done === jd.total ? ' · All done! 🎉' : ''}</p>` : ''}
+      ${jobs}
+    </section>`;
+}
 function stockHtml() {
   if (data.stock === null || data.stock === undefined) return card('stock', 'home', 'In the kitchen', '<p class="kd-empty">Kitchen stock isn’t on this display yet. It comes with the next Hivora update.</p>');
   const rows = stockRows(data.stock);
@@ -264,9 +293,10 @@ function render() {
   const d = now();
   $('#kdHead').innerHTML = headerHtml(d);
   const scrolls = [...document.querySelectorAll('.kd-scroll')].map((x) => x.scrollTop);   // keep the lists where they were
+  if (page === 'kids' && !((data.helpers && data.helpers.kids) || []).length) page = 'today';
   document.documentElement.dataset.kdPage = page;
   $('#kdGrid').className = `kd-grid kd-grid--${page}`;
-  $('#kdGrid').innerHTML = page === 'cal' ? calHtml(d) : page === 'chores' ? choresPageHtml(d) : page === 'shop' ? shopPageHtml()
+  $('#kdGrid').innerHTML = page === 'cal' ? calHtml(d) : page === 'chores' ? choresPageHtml(d) : page === 'kids' ? kidsPageHtml() : page === 'shop' ? shopPageHtml()
     : `<div class="kd-col kd-col--a">${mealsHtml(d)}${upcomingHtml()}</div>
     <div class="kd-col kd-col--b${data.helpers && data.helpers.kids && data.helpers.kids.length ? ' kd-col--kids' : ''}">${choresHtml()}${helpersHtml()}</div>
     <div class="kd-col kd-col--shop">${shoppingHtml()}</div>`;
@@ -812,6 +842,7 @@ setInterval(() => {
 document.addEventListener('click', async (e) => {
   if (!e.target.closest) return;
   const pg = e.target.closest('[data-page]'); if (pg) { goPage(pg.dataset.page); return; }
+  const ks = e.target.closest('[data-kid-sel]'); if (ks) { kidSel = ks.dataset.kidSel; render(); return; }
   const mv = e.target.closest('[data-cal-move]'); if (mv) { calOffset = Math.max(-12, Math.min(12, calOffset + Number(mv.dataset.calMove))); calSel = ''; render(); const again = document.querySelector(`[data-cal-move="${mv.dataset.calMove}"]`); if (again) again.focus({ preventScroll: true }); return; }
   if (e.target.closest('[data-cal-today]')) { calOffset = 0; calSel = ''; render(); return; }
   const day = e.target.closest('[data-cal-day]');

@@ -1,6 +1,7 @@
 // "What's new": after an update, show a short summary once. Also the single list shown in Settings > Help & About.
 // To add a release: put a new entry FIRST in NOTES (version must equal APP.version) with 1-3 short plain lines.
 export const NOTES = [
+  { v: '0.106.0', title: 'Kitchen display: messages and a kids page', lines: ['Write a message for the kitchen display on your phone (Household › Kitchen display). It stays until you clear it.', 'A Kids page on the display: big star chart, the prize, and jobs as big picture buttons.', 'A morning heads-up on the display until 11am: what’s on today and what to wear.'] },
   { v: '0.105.0', title: 'Stars, but more fun', lines: ['Kids get stars on the kitchen display without the PIN, with a big star party and confetti. Reaching the goal gets an extra big one.', 'Jobs and reasons have pictures, like 🪥 for brushing teeth.'] },
   { v: '0.104.1', title: 'Updates in the Android app', lines: ['The Android app tells you when a new version is ready. Tap Update, then Install, and everything you’ve added stays.'] },
   { v: '0.104.0', title: 'Kitchen display pages', lines: ['The kitchen display has tabs: Today, a month Calendar you can tap, Chores & stars, and Shopping & kitchen.', 'Kitchen stock on the display with − and +. When something runs out it offers to add it to the shopping list.', 'The display goes back to Today by itself after 2 minutes.'] },

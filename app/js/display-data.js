@@ -53,6 +53,9 @@ function shape(rows, now) {
   const mealBits = planned ? selectMeals(planned, today) : { meals: null, tomorrow: null };
   // 0.104.0 pages: kitchen stock and six weeks of meals (migration 043's display_extra; null = not there yet).
   const extraMeals = rows.extra && Array.isArray(rows.extra.meals) ? rows.extra.meals.map((row) => fromRow('meals', { ...row, day: row.day })).filter((m) => m.kind === 'plan') : null;
+  // 0.106.0 the message board: the newest message (043/045's display_extra 'board', or household_info 'board' rows)
+  const boardRows = rows.board !== undefined ? rows.board : rows.extra && Array.isArray(rows.extra.board) ? rows.extra.board : null;
+  const board = boardRows ? ([...boardRows].sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0] || null) : null;
   const stock = rows.stock === undefined ? null : (rows.stock || []).map((row) => ({ ...fromRow('household_info', row), ownerId: row.user_id })).filter((s) => s && s.kind === 'stock');
   return {
     live: true,
@@ -65,6 +68,7 @@ function shape(rows, now) {
     events: reminders,                           // 0.104.0 Calendar page: every appointment and reminder (no bills)
     mealPlan: extraMeals || planned || [],       // 0.104.0 Calendar page: dinners on the calendar
     stock,                                       // 0.104.0 Shopping & kitchen page: null until the database has it
+    message: board && board.label ? String(board.label).slice(0, 80) : '',   // 0.106.0 shown at the top of the display
     helpers: rows.helpers === undefined ? null : rows.helpers,   // 0.60.0: { kids, pin } (null = database without it yet → placeholder)
     home: p && typeof p.lat === 'number' ? { lat: p.lat, lon: p.lon, name: p.name || '' } : null,
     device: rows.device || null,
@@ -89,7 +93,7 @@ export async function loadAll(conn, now = new Date()) {
   // Meals need migration 029; a database without them just means "no meal planner yet" (never a failed refresh).
   const mealsQ = (async () => { try { return await client.from('meals').select('*').eq('kind', 'plan').gte('day', ymd(from)).lte('day', ymd(to)).is('deleted_at', null); } catch (_) { return { error: true }; } })();
   const [hh, appts, rems, shop, prefs, ml] = await Promise.all([
-    live(client.from('household_info').select('*').in('category', ['chore', 'stock'])),   // 0.104.0: kitchen stock too
+    live(client.from('household_info').select('*').in('category', ['chore', 'stock', 'board'])),   // 0.104.0: kitchen stock too; 0.106.0: the message
     live(client.from('appointments').select('*')),
     live(client.from('reminders').select('*').neq('category', 'bill')),
     live(client.from('shopping_items').select('*')),
@@ -98,7 +102,7 @@ export async function loadAll(conn, now = new Date()) {
   ]);
   for (const r of [hh, appts, rems, shop]) if (r.error) throw r.error;
   const p = prefs && !prefs.error ? prefs.data : null;
-  return shape({ chores: hh.data.filter((r) => r.category === 'chore'), stock: hh.data.filter((r) => r.category === 'stock'), appointments: appts.data, reminders: rems.data, shopping: shop.data, meals: ml && !ml.error ? ml.data : undefined,
+  return shape({ chores: hh.data.filter((r) => r.category === 'chore'), stock: hh.data.filter((r) => r.category === 'stock'), board: hh.data.filter((r) => r.category === 'board'), appointments: appts.data, reminders: rems.data, shopping: shop.data, meals: ml && !ml.error ? ml.data : undefined,
     helpers: await helpersAccount(conn, now),
     home: p ? { name: p.home_name, lat: p.home_lat, lon: p.home_lon } : null }, now);
 }
@@ -134,7 +138,7 @@ async function helpersAccount(conn, now) {
 
 /* 0.104.0: kitchen stock + six weeks of meals for a paired display (migration 043). null = database without it yet. */
 async function extraToken(conn) {
-  try { const r = await rpc('display_extra', { p_token: conn.token }); return r && r.ok ? { stock: r.stock || [], meals: r.meals || [] } : null; }
+  try { const r = await rpc('display_extra', { p_token: conn.token }); return r && r.ok ? { stock: r.stock || [], meals: r.meals || [], ...(Array.isArray(r.board) ? { board: r.board } : {}) } : null; }
   catch (_) { return null; }
 }
 

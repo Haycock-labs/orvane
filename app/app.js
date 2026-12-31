@@ -44,7 +44,7 @@
   const APP = {
     name: 'Hivora',
     tagline: 'Your Life, Better Organised.',
-    version: '0.105.0',
+    version: '0.106.0',
     stage: 3,
     storageKey: 'daymate:v1',          // anonymous / signed-out data (unchanged from Part 1)
     userKeyPrefix: 'daymate:u:',       // per-user cache once signed in
@@ -521,7 +521,7 @@
             if (Array.isArray(raw.household)) {
         const every = ['', 'daily', 'weekly', 'fortnightly', 'monthly'];
         raw.household.forEach((h) => {
-          if (!h || typeof h !== 'object' || !['note', 'date', 'chore', 'amount', 'budget', 'spend', 'income', 'balance', 'stock'].includes(h.kind)) return;
+          if (!h || typeof h !== 'object' || !['note', 'date', 'chore', 'amount', 'budget', 'spend', 'income', 'balance', 'stock', 'board'].includes(h.kind)) return;   // 0.106.0 board: the display message
           const title = cleanText(h.title, 80);
           if (!title) return;
           const rec = { id: id(h.id), kind: h.kind, title, text: cleanMultiline(h.text, h.kind === 'note' ? 500 : 300), createdAt: stamp(h.createdAt), updatedAt: stamp(h.updatedAt) };

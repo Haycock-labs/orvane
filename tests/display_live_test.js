@@ -143,13 +143,16 @@ function installFake() {
     await ctx.addInitScript(installFake);
     await ctx.addInitScript(() => { const t = new Date().toISOString(); window.__db.household_info.push(
       { user_id: 'u1', id: 'k1', label: 'Milk', category: 'stock', value: '{"n":2,"c":"dairy"}', created_at: t, updated_at: t, deleted_at: null },
-      { user_id: 'u2', id: 'k2', label: 'Beans', category: 'stock', value: '{"n":1,"c":"pantry"}', circle_id: 'c1', created_at: t, updated_at: t, deleted_at: null }); });
+      { user_id: 'u2', id: 'k2', label: 'Beans', category: 'stock', value: '{"n":1,"c":"pantry"}', circle_id: 'c1', created_at: t, updated_at: t, deleted_at: null },
+      { user_id: 'u1', id: 'b1', label: 'Old message', category: 'board', value: '', created_at: t, updated_at: '2026-01-01T00:00:00Z', deleted_at: null },
+      { user_id: 'u2', id: 'b2', label: 'Love you all', category: 'board', value: '', circle_id: 'c1', created_at: t, updated_at: t, deleted_at: null }); });
     const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(base + '?theme=day&page=shop'); await page.waitForFunction(() => /Live/.test(document.getElementById('kdStatus').textContent), null, { timeout: 8000 }).catch(() => {});
     ok('pages: kitchen stock shows (shared Beans too), the Wifi note doesn’t', (await page.$$eval('.kd-stock', (r) => r.length)) === 2 && /Beans/.test(await page.textContent('.kd-card--stock')) && !/Wifi/.test(await page.textContent('#kdGrid')));
     await page.click('[data-stock="k2"][data-step="1"]'); await page.waitForTimeout(300);
     const u = await page.evaluate(() => window.__updates.filter((x) => x.tbl === 'household_info').pop());
     ok('pages: + saves the partner’s shared item, count 2, aisle kept', u && u.ids[0] === 'u2/k2' && JSON.parse(u.patch.value).n === 2 && JSON.parse(u.patch.value).c === 'pantry', JSON.stringify(u));
+    ok('pages: the newest message shows at the top', (await page.textContent('.kd-msg')).includes('Love you all') && !(await page.textContent('#kdHead')).includes('Old message'));
     ok('pages: chores still only chores', !(await page.evaluate(() => window.HivoraDisplay.data.chores.some((c) => c.id === 'k1'))));
     ok('pages: no errors', !errors.length, errors.join(' | '));
     await ctx.close(); }
