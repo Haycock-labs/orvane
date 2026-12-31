@@ -91,6 +91,29 @@ const fit = (page) => page.evaluate(() => {
   ok('no question unless it hits 0', !(await page.$('[data-stock-shop]')));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-shop.png') });
 
+  // 0.105.0: stars without the PIN, a party, pictures on jobs
+  await page.click('.kd-tab[data-page="chores"]'); await page.waitForTimeout(150);
+  ok('jobs have pictures (🪥 for teeth, 🧸 for toys)', /🪥/.test(await page.textContent('[data-star-job="k1"][data-job="Brush teeth"]')) && /🧸/.test(await page.textContent('[data-star-job="k1"][data-job="Put toys away"]')));
+  const starsBefore = await page.evaluate(() => window.HivoraDisplay.data.helpers.kids[0].stars);
+  await page.click('[data-star-job="k1"][data-job="Brush teeth"]'); await page.waitForTimeout(300);
+  ok('tap a job: no PIN, ticked straight away, star counted', (await page.$eval('#kdSheet', (e) => e.hidden)) && (await page.getAttribute('[data-star-job="k1"][data-job="Brush teeth"]', 'aria-pressed')) === 'true' && (await page.evaluate(() => window.HivoraDisplay.data.helpers.kids[0].stars)) === starsBefore + 1);
+  ok('…and the star party pops up with Sam’s name and the job', /, Sam!/.test(await page.textContent('#kdParty')) && /🪥 Brush teeth/.test(await page.textContent('#kdParty')) && (await page.$$('#kdParty .kd-party__bit')).length >= 20);
+  await page.click('#kdParty'); await page.waitForTimeout(100);
+  ok('tap the party to skip it', !(await page.$('#kdParty')));
+  await page.click('[data-star="k1"]'); await page.waitForTimeout(150);
+  ok('Give a star: reasons with pictures, no PIN pad', /💛/.test(await page.textContent('#kdSheet')) && !(await page.$('#kdSheet [data-spin]')));
+  await page.click('#kdSheet [data-star-pick="Kind"]'); await page.waitForTimeout(250);
+  ok('pick a reason: party, sheet says the star is given', !!(await page.$('#kdParty')) && /Star for Sam/.test(await page.textContent('#kdSheet')));
+  await page.click('#kdParty'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  await page.evaluate(() => { const k = window.HivoraDisplay.data.helpers.kids[0]; k.stars = k.goal - 1; window.HivoraDisplay.render(); });
+  await page.click('[data-star-job="k1"][data-job="Put toys away"]'); await page.waitForTimeout(300);
+  ok('reaching the goal: the GOAL party', (await page.$eval('#kdParty', (e) => e.classList.contains('is-goal'))) && /GOAL! Sam!/.test(await page.textContent('#kdParty')) && /Toy car time/.test(await page.textContent('#kdParty')));
+  await page.click('#kdParty');
+  await page.evaluate(() => { window.HivoraDisplay.data.helpers.starPin = true; });
+  await page.click('[data-star-job="k1"][data-job="Make my bed"]'); await page.waitForTimeout(200);
+  ok('a database without 044 (star_pin not false): the PIN is still asked', !!(await page.$('#kdSheet [data-spin]')));
+  await page.keyboard.press('Escape'); await page.evaluate(() => { window.HivoraDisplay.data.helpers.starPin = false; });
+
   // back to Today after a while untouched
   await page.evaluate(() => { window.__kdIdleMs = 1500; });
   await page.waitForTimeout(2800);

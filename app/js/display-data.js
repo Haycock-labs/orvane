@@ -111,7 +111,7 @@ const kidShape = (k) => ({ id: k.id, name: k.name || '', emoji: k.emoji || '', c
 async function helpersToken(conn) {
   try {
     const r = await rpc('display_helpers', { p_token: conn.token });
-    return r && r.ok ? { kids: (r.kids || []).map(kidShape), pin: !!r.pin } : null;
+    return r && r.ok ? { kids: (r.kids || []).map(kidShape), pin: !!r.pin, starPin: r.star_pin !== false } : null;   // 0.105.0: star_pin false = no PIN for stars (044)
   } catch (_) { return null; }
 }
 async function helpersAccount(conn, now) {
@@ -128,7 +128,7 @@ async function helpersAccount(conn, now) {
       const w = weekStatus(list, k, today); const jobs = jobsToday(list, k, today);
       return kidShape({ ...k, stars: w.count, today: list.filter((s) => s.kind === 'star' && s.childId === k.id && s.date === today).length, jobsDone: jobs.filter((j) => j.star).map((j) => j.name) });
     });
-    return { kids, pin: !!(pin && !pin.error && pin.data && pin.data.pin) };
+    return { kids, pin: !!(pin && !pin.error && pin.data && pin.data.pin), starPin: !(pin && !pin.error && pin.data && pin.data.star_pin === false) };
   } catch (_) { return null; }
 }
 

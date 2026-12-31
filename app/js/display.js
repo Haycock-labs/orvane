@@ -12,7 +12,7 @@
 import { mealFocus, MEALS, clockParts, longDate, shortTime, binMessage, resolveTheme, capList, choresSummary, atTime } from './display-logic.js';
 import { fakeData } from './display-fake.js';
 import { connect, loadAll, setChoreDone, loadWeather, addShopping, addEvent, checkVersion, setShoppingGot, removeShopping, clearGot, moneyCall, giveStar, setStock } from './display-data.js';
-import { PAGES, PAGE_IDS, IDLE_BACK_MS, monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts } from './display-pages-logic.js';
+import { PAGES, PAGE_IDS, IDLE_BACK_MS, monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, jobPicture, starCheer } from './display-pages-logic.js';
 import { REASONS } from './helpers-logic.js';
 import { ymd, upWhen, isNight, DISPLAY_THEMES, THEME_IDS } from './display-logic.js';
 import { getToken, forgetToken, showPairing } from './display-pair.js';
@@ -192,7 +192,7 @@ function helpersHtml() {
     // 0.62.0: today's jobs on the display. Tap one to tick it (parent PIN), tap a ticked one to untick it.
     const done = new Set((k.jobsDone || []).map((j) => j.toLowerCase()));
     const jobs = (k.jobs || []).length ? `<div class="kd-lh__jobs" role="group" aria-label="${esc(k.name)}’s jobs today">${k.jobs.map((j) => { const on = done.has(j.toLowerCase());
-      return `<button type="button" class="kd-lh__job${on ? ' is-done' : ''}" data-star-job="${esc(k.id)}" data-job="${esc(j)}" aria-pressed="${on}"><span class="kd-tick" aria-hidden="true">${on ? icon('check', 'ic kd-tick__ic') : ''}</span><span class="kd-lh__jt">${esc(j)}</span></button>`; }).join('')}</div>` : '';
+      return `<button type="button" class="kd-lh__job${on ? ' is-done' : ''}" data-star-job="${esc(k.id)}" data-job="${esc(j)}" aria-pressed="${on}"><span class="kd-tick" aria-hidden="true">${on ? icon('check', 'ic kd-tick__ic') : ''}</span><span class="kd-pic" aria-hidden="true">${jobPicture(j)}</span><span class="kd-lh__jt">${esc(j)}</span></button>`; }).join('')}</div>` : '';
     return `<li class="kd-lh${left ? '' : ' is-done'}${jobs ? ' has-jobs' : ''}" data-colour="${esc(k.colour)}">
       <div class="kd-lh__top"><span class="kd-lh__av" aria-hidden="true">${esc(k.emoji || k.name.slice(0, 1).toUpperCase())}</span>
       <span class="kd-lh__main"><strong class="kd-lh__name">${esc(k.name)}</strong>${stars}<small class="kd-lh__goal">${goal}</small></span>
@@ -610,7 +610,7 @@ document.addEventListener('keydown', (e) => {
    Stars are never taken away here: the only undo is unticking a job ticked today. ---------- */
 const star = { kid: null, step: 'pick', choice: null, pin: '', okPin: '', msg: '', err: false, busy: false, timer: 0, opener: null };
 const kidById = (id) => ((data.helpers && data.helpers.kids) || []).find((k) => k.id === id) || null;
-function starReset() { clearTimeout(star.timer); Object.assign(star, { kid: null, step: 'pick', choice: null, pin: '', okPin: '', msg: '', err: false, busy: false }); }
+function starReset() { clearTimeout(star.timer); Object.assign(star, { kid: null, step: 'pick', choice: null, pin: '', okPin: '', msg: '', err: false, busy: false, fromJob: false }); }
 function starIdle(ms = 60 * 1000) { clearTimeout(star.timer); star.timer = setTimeout(() => { if (sheet.kind === 'star') closeSheet(); }, ms); }
 function starPad() {
   const dots = Array.from({ length: 4 }, (_, i) => `<span class="kd-pin__dot${i < star.pin.length ? ' is-on' : ''}"></span>`).join('');
@@ -638,11 +638,11 @@ function starSheetHtml() {
   }
   const done = new Set((k.jobsDone || []).map((j) => j.toLowerCase()));
   const jobs = k.jobs.length ? `<p class="kd-sub">Jobs today</p><div class="kd-chips">${k.jobs.map((j) => { const on = done.has(j.toLowerCase());
-    return `<button type="button" class="kd-chip kd-chip--job${on ? ' is-on' : ''}" data-star-pick="${esc(j)}" data-source="job" aria-pressed="${on}">${on ? icon('check') : ''}${esc(j)}</button>`; }).join('')}</div>` : '';
-  const noPin = data.helpers && !data.helpers.pin ? '<p class="kd-sheet__msg is-err">Set a parent PIN first: on your phone, Settings › Paired displays › Money on the display. The same PIN works here.</p>' : '';
+    return `<button type="button" class="kd-chip kd-chip--job${on ? ' is-on' : ''}" data-star-pick="${esc(j)}" data-source="job" aria-pressed="${on}">${on ? icon('check') : `<span class="kd-pic" aria-hidden="true">${jobPicture(j)}</span>`}${esc(j)}</button>`; }).join('')}</div>` : '';
+  const noPin = data.helpers && !data.helpers.pin && data.helpers.starPin !== false ? '<p class="kd-sheet__msg is-err">Set a parent PIN first: on your phone, Settings › Paired displays › Money on the display. The same PIN works here.</p>' : '';
   return `<h2 id="kdSheetH">${who} A star for ${esc(k.name)}</h2>${noPin}
     ${jobs}<p class="kd-sub">What for?</p>
-    <div class="kd-chips">${REASONS.slice(0, 8).map((r) => `<button type="button" class="kd-chip" data-star-pick="${esc(r)}" data-source="">${esc(r)}</button>`).join('')}</div>${noPin ? '' : msg}
+    <div class="kd-chips">${REASONS.slice(0, 8).map((r) => `<button type="button" class="kd-chip" data-star-pick="${esc(r)}" data-source=""><span class="kd-pic" aria-hidden="true">${jobPicture(r)}</span>${esc(r)}</button>`).join('')}</div>${noPin ? '' : msg}
     <div class="kd-sheet__foot"><button type="button" class="kd-btn" data-sheet-close>Cancel</button></div>`;
 }
 function starDraw() { const box = document.querySelector('#kdSheet .kd-sheet__box'); if (box && sheet.kind === 'star') { box.innerHTML = starSheetHtml(); const f = box.querySelector('[data-spin], [data-star-pick], [data-star-again]'); if (f) f.focus({ preventScroll: true }); } }
@@ -650,15 +650,17 @@ async function starSend(pin) {
   const k = star.kid; const c = star.choice; if (!k || !c || star.busy) return;
   star.busy = true; star.err = false; star.msg = 'Saving…'; starDraw();
   let r;
-  try { r = conn ? await giveStar(conn, pin, k.id, c.name, c.source) : (pin === '1234' ? { ok: true, removed: c.source === 'job' && (k.jobsDone || []).some((j) => j.toLowerCase() === c.name.toLowerCase()) } : { ok: false, error: 'wrong', left: 4 }); }
+  const noPinNeeded = data.helpers && data.helpers.starPin === false;
+  try { r = conn ? await giveStar(conn, pin, k.id, c.name, c.source) : (pin === '1234' || noPinNeeded ? { ok: true, removed: c.source === 'job' && (k.jobsDone || []).some((j) => j.toLowerCase() === c.name.toLowerCase()) } : { ok: false, error: 'wrong', left: 4 }); }
   catch (_) { r = { ok: false, error: 'offline' }; }
   star.busy = false; star.pin = '';
   if (r.ok) {
     star.okPin = pin;
     const jd = (k.jobsDone || []).filter((j) => j.toLowerCase() !== c.name.toLowerCase());
     if (r.removed) { Object.assign(k, { stars: Math.max(0, k.stars - 1), today: Math.max(0, k.today - 1), jobsDone: jd }); star.step = 'pick'; star.err = false; star.msg = `Unticked ${c.name}.`; }
-    else { Object.assign(k, { stars: k.stars + 1, today: k.today + 1, jobsDone: c.source === 'job' ? [...jd, c.name] : k.jobsDone }); star.step = 'done'; star.msg = `Star for ${k.name}!`; }
+    else { Object.assign(k, { stars: k.stars + 1, today: k.today + 1, jobsDone: c.source === 'job' ? [...jd, c.name] : k.jobsDone }); star.step = 'done'; star.msg = `Star for ${k.name}!`; starParty(k, c.name); }
     render(); if (conn) refresh();
+    if (noPinNeeded && star.fromJob) { closeSheet(); return; }   // 0.105.0: a job tapped on the board just ticks (the party says so)
   } else if (r.error === 'wrong') { star.okPin = ''; star.step = 'pin'; star.err = true; star.msg = r.left > 0 ? `Wrong PIN. ${r.left} ${r.left === 1 ? 'try' : 'tries'} left.` : 'Wrong PIN. Locked for 15 minutes.'; }
   else if (r.error === 'locked') { star.okPin = ''; star.step = 'pin'; star.err = true; star.msg = `Too many wrong PINs. Try again in ${Math.max(1, Math.ceil((r.wait || 60) / 60))} min.`; }
   else if (r.error === 'no_pin') { star.okPin = ''; star.step = 'pick'; star.err = true; star.msg = 'No parent PIN yet. On your phone: Settings › Paired displays › Money on the display.'; if (data.helpers) data.helpers.pin = false; }
@@ -666,9 +668,26 @@ async function starSend(pin) {
   else { star.step = star.okPin ? 'pick' : 'pin'; star.err = true; star.msg = 'Can’t reach Hivora. Check the connection and try again.'; }
   starIdle(); starDraw();
 }
+/* 0.105.0: the star party. A big spinning star, the child's picture bouncing, a cheer and confetti, for about 4 seconds
+   (tap anywhere to skip). Reaching the goal gets a bigger one. Calm (no movement) when the device asks for less motion. */
+const CONFETTI = ['⭐', '🌟', '✨', '🎉', '🎊', '💛', '🥳', '🍭'];
+function starParty(k, what) {
+  const old = document.getElementById('kdParty'); if (old) old.remove();
+  const cheer = starCheer(k);
+  const bits = Array.from({ length: cheer.goal ? 46 : 30 }, (_, i) => `<span class="kd-party__bit" style="--x:${(i * 37) % 100}vw;--d:${((i * 53) % 90) / 100}s;--r:${(i * 71) % 360}deg;--s:${0.8 + ((i * 29) % 10) / 10}">${CONFETTI[i % CONFETTI.length]}</span>`).join('');
+  const el = document.createElement('div'); el.id = 'kdParty'; el.className = `kd-party${cheer.goal ? ' is-goal' : ''}`; el.setAttribute('role', 'status');
+  el.innerHTML = `${bits}<div class="kd-party__mid"><div class="kd-party__star">${icon('star', 'ic kd-star is-on')}</div>
+    <div class="kd-party__kid" aria-hidden="true">${esc(k.emoji || k.name.slice(0, 1).toUpperCase())}</div>
+    <p class="kd-party__big">${esc(cheer.big)}</p><p class="kd-party__small">${what ? `${jobPicture(what)} ${esc(what)} · ` : ''}${esc(cheer.small)}</p></div>`;
+  document.body.appendChild(el);
+  const done = () => { el.remove(); };
+  el.addEventListener('click', done);
+  setTimeout(done, cheer.goal ? 5500 : 4000);
+}
 function starPick(name, source) {
   star.choice = { name, source }; star.err = false; star.msg = '';
   if (star.okPin) { starSend(star.okPin); return; }
+  if (data.helpers && data.helpers.starPin === false) { starSend(''); return; }   // 0.105.0: no PIN for stars (migration 044)
   star.step = 'pin'; star.pin = ''; starIdle(30 * 1000); starDraw();
 }
 function starKey(k) {
@@ -681,7 +700,7 @@ function starKey(k) {
 document.addEventListener('click', (e) => {
   if (!e.target.closest) return;
   const job = e.target.closest('[data-star-job]');
-  if (job) { const k = kidById(job.dataset.starJob); if (!k) return; starReset(); star.kid = k; star.opener = k.id; openSheet('star'); starIdle(); starPick(job.dataset.job, 'job'); return; }
+  if (job) { const k = kidById(job.dataset.starJob); if (!k) return; starReset(); star.kid = k; star.opener = k.id; star.fromJob = true; openSheet('star'); starIdle(); starPick(job.dataset.job, 'job'); return; }
   const give = e.target.closest('[data-star]');
   if (give) { const k = kidById(give.dataset.star); if (!k) return; starReset(); star.kid = k; star.opener = give.dataset.star; openSheet('star'); starIdle(); return; }
   if (sheet.kind !== 'star') return;

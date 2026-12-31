@@ -1,5 +1,5 @@
 // Run: node tests/display_pages_logic_test.mjs — 0.104.0 kitchen display pages (pure logic).
-import { monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, PAGE_IDS } from '../app/js/display-pages-logic.js';
+import { monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, PAGE_IDS, jobPicture, starCheer } from '../app/js/display-pages-logic.js';
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -60,4 +60,12 @@ ok(todayShopping(items, Infinity).moreGot === 0 && todayShopping(items, Infinity
 
 ok(eq(tabCounts({ chores: [{ done: false }, { done: true }], helpers: { kids: [{ jobs: ['A', 'B'], jobsDone: ['a'] }] }, shopping: [{ got: false }, { got: true }, { got: false }] }), { chores: 2, shop: 2 }), 'tab counts');
 ok(eq(tabCounts({}), { chores: 0, shop: 0 }), 'tab counts with nothing');
+// 0.105.0 pictures and cheers
+ok(jobPicture('Brush my teeth') === '🪥' && jobPicture('Feed Luna') === '🐾' && jobPicture('Clean my toys up') === '🧸' && jobPicture('Clean the table') === '🍽️' && jobPicture('Make my bed') === '🛏️', 'job pictures: ' + ['Brush my teeth', 'Feed Luna', 'Clean my toys up', 'Clean the table', 'Make my bed'].map(jobPicture).join(''));
+ok(jobPicture('Kind') === '💛' && jobPicture('Homework') === '✏️' && jobPicture('Got dressed') === '👕' && jobPicture('Juggling') === '⭐' && jobPicture('') === '⭐', 'reasons, and a star for anything else');
+const c1 = starCheer({ name: 'Sam', goal: 10, stars: 7, prize: 'Chocolate bar' }, 1);
+ok(c1.big === 'Superstar, Sam!' && c1.small === '3 more stars for Chocolate bar' && !c1.goal, 'cheer: ' + JSON.stringify(c1));
+ok(starCheer({ name: 'Sam', goal: 10, stars: 9 }, 0).small === '1 more star to go', 'one more star');
+const g2 = starCheer({ name: 'Sam', goal: 10, stars: 10, prize: 'Toy car' });
+ok(g2.goal && g2.big === 'GOAL! Sam!' && /Toy car time/.test(g2.small), 'goal reached gets its own cheer');
 console.log(`display_pages_logic: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

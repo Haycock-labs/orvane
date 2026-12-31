@@ -11,7 +11,7 @@ export function fakeData(now = new Date()) {
     bin: { day: 'tomorrow', label: 'Recycling (blue bin)' },
     meals: { breakfast: { title: 'Porridge & berries', note: '' }, lunch: { title: 'Ham sandwiches', note: 'Packed for school' }, dinner: { title: 'Spag bol', note: 'Sam’s at Nana’s' } },
     tomorrow: { title: 'Fish pie', note: 'Defrost the fish tonight' },
-    helpers: { pin: true, kids: [
+    helpers: { pin: true, starPin: false, kids: [
       { id: 'k1', name: 'Sam', emoji: '🚀', colour: 'blue', goal: 10, prize: 'Toy car', jobs: ['Make my bed', 'Brush teeth', 'Put toys away'], stars: 6, today: 1, jobsDone: ['Make my bed'] },
       { id: 'k2', name: 'Ella', emoji: '🦄', colour: 'pink', goal: 7, prize: 'Chocolate bar', jobs: ['Brush teeth'], stars: 7, today: 2, jobsDone: [] },
     ] },
