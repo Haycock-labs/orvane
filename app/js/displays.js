@@ -106,7 +106,9 @@ export function initDisplays(DM) {
         <label class="field"><span class="field__label">Message on the display</span><input class="input" id="hhKdMsgIn" maxlength="80" enterkeyhint="done" placeholder="Good luck at school Sam ❤️" value="${esc(st.msgDraft != null ? st.msgDraft : cur ? cur.title : '')}"></label>
         <div class="hh-kd__row"><button type="button" class="btn btn--primary btn--sm" data-action="kd-msg-save">${cur ? 'Change message' : 'Show it'}</button>${cur ? '<button type="button" class="btn btn--ghost btn--sm" data-action="kd-msg-clear">Clear</button>' : ''}</div>
         <p class="fine">${cur ? `Showing now: “${esc(cur.title)}”` : 'It stays on the display until you clear it.'}</p></div>` : '';
-    return `${head}<div class="hh-kd__row"><span class="hh-kd__status" id="hhKdStatus">${esc(status)}</span>
+    // 0.106.1: on a tablet (or any bigger screen), turn this device into the display: it opens with your account, no code
+    const here = `<a class="btn btn--primary btn--sm hh-kd__here" href="./display/?from=app" data-kd-here>${icon('device')}Open the kitchen display here</a>`;
+    return `${head}${here}<div class="hh-kd__row"><span class="hh-kd__status" id="hhKdStatus">${esc(status)}</span>
       ${st.open || st.unavailable ? '' : `<button type="button" class="btn btn--primary btn--sm" data-action="kd-setup">Set up display</button>`}
       ${list.length ? '<a class="btn btn--ghost btn--sm" href="#/more/displays">Manage</a>' : ''}</div>
       ${msgBox}${form}<p class="share__msg" id="hhKdMsg" role="status" aria-live="polite"${st.msg ? '' : ' hidden'}>${esc(st.msg)}</p>`;
