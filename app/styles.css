@@ -3835,7 +3835,7 @@ html.su-open, html.su-open body { overflow: hidden; }
 .adm-gifts small { color: var(--muted); font-size: calc(13 * var(--fpx)); }
 
 /* ---------- 0.101.0 Android app (Capacitor, js/native.js): it updates through the store ---------- */
-html.is-native [data-action="check-updates"], html.is-native [data-action="install-app"], html.is-native #installNudge { display: none !important; }
+html.is-native [data-action="install-app"], html.is-native #installNudge { display: none !important; }
 html.is-native a[href^="https://maps.apple.com/"] { display: none !important; }   /* 0.103.0: no Apple Maps on Android */
 
 /* ---------- 0.101.2 Hivora for Android (Chrome on Android phones) ---------- */
@@ -3844,3 +3844,10 @@ html.is-native a[href^="https://maps.apple.com/"] { display: none !important; } 
 .apk-help { display: flex; flex-wrap: wrap; align-items: center; gap: calc(10 * var(--spx)); margin-bottom: calc(12 * var(--spx)); padding: calc(12 * var(--spx)) calc(14 * var(--spx)); border-radius: calc(14 * var(--px)); border: 1px solid rgba(61, 220, 151, 0.45); background: rgba(61, 220, 151, 0.1); }
 .apk-help p { margin: 0; flex: 1 1 calc(200 * var(--px)); }
 .apk-help a.btn { text-decoration: none; }
+
+/* 0.104.1: "Hivora X is ready" for the Android test APK (js/native.js) */
+.apk-update { position: fixed; left: calc(12 * var(--px)); right: calc(12 * var(--px)); bottom: calc(var(--safe-b, 0px) + 96 * var(--px)); z-index: 90; display: flex; flex-wrap: wrap; align-items: center; gap: calc(12 * var(--spx)); padding: calc(14 * var(--spx)) calc(16 * var(--spx)); border-radius: 18px; background: var(--sheet-bg); color: var(--text); border: 1px solid var(--line-strong, var(--line)); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.apk-update__text { flex: 1 1 calc(220 * var(--px)); display: flex; flex-direction: column; gap: calc(2 * var(--spx)); font-size: calc(14 * var(--fpx)); line-height: calc(20 * var(--fpx)); }
+.apk-update__text strong { font-size: calc(16 * var(--fpx)); }
+.apk-update__text span { color: var(--muted); }
+.apk-update__btns { display: flex; gap: calc(8 * var(--spx)); }

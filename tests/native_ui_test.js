@@ -37,7 +37,7 @@ const go = async (page, h) => { await page.evaluate((h) => { location.hash = h; 
     ok('Android: no service worker registered', await page.evaluate(async () => !navigator.serviceWorker || (await navigator.serviceWorker.getRegistrations()).length === 0));
     ok('Android: counts as installed', await page.evaluate(() => DAYMATE.helpers.isStandalone()));
     await go(page, '#/more/help');
-    ok('Android: no Check for updates or Install Hivora in Settings › Help', !(await page.isVisible('[data-action="check-updates"]')) && !(await page.isVisible('[data-action="install-app"]')));
+    ok('Android: no Install Hivora in Settings › Help; Check for updates is back for the APK (0.104.1, spec change)', (await page.isVisible('[data-action="check-updates"]')) && !(await page.isVisible('[data-action="install-app"]')));
     await go(page, '#/more/privacy');
     const link = await page.$('#view-more a[href^="../privacy.html"], #view-more a[href^="../terms.html"]');
     if (link) { await link.click(); await page.waitForTimeout(200); }
