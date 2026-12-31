@@ -1,6 +1,7 @@
 // "What's new": after an update, show a short summary once. Also the single list shown in Settings > Help & About.
 // To add a release: put a new entry FIRST in NOTES (version must equal APP.version) with 1-3 short plain lines.
 export const NOTES = [
+  { v: '0.106.2', title: 'Fix for a plain-looking page', lines: ['Opening hivora.uk/app without the “/” at the end showed a plain page with no styling. It now fixes the address by itself.'] },
   { v: '0.106.1', title: 'Turn a tablet into the kitchen display', lines: ['On a tablet, Household › Kitchen display › Open the kitchen display here. No code needed, and Back to Hivora takes you back.'] },
   { v: '0.106.0', title: 'Kitchen display: messages and a kids page', lines: ['Write a message for the kitchen display on your phone (Household › Kitchen display). It stays until you clear it.', 'A Kids page on the display: big star chart, the prize, and jobs as big picture buttons.', 'A morning heads-up on the display until 11am: what’s on today and what to wear.'] },
   { v: '0.105.0', title: 'Stars, but more fun', lines: ['Kids get stars on the kitchen display without the PIN, with a big star party and confetti. Reaching the goal gets an extra big one.', 'Jobs and reasons have pictures, like 🪥 for brushing teeth.'] },
