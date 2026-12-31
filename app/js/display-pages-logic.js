@@ -6,7 +6,7 @@ import { onOrAfter, addDays, nextOccurrence } from './recur.js';
 import { choreStatus } from './household-logic.js';
 import { SHOP_CATEGORIES, SHOP_CATEGORY_KEYS } from './shopping-logic.js';
 
-export const PAGES = [['today', 'Today'], ['cal', 'Calendar'], ['chores', 'Chores & stars'], ['shop', 'Shopping & kitchen']];
+export const PAGES = [['today', 'Today'], ['cal', 'Calendar'], ['chores', 'Chores & stars'], ['kids', 'Kids'], ['shop', 'Shopping & kitchen']];   // 0.106.0 kids: only shown when there are kids (named after the child when there's one)
 export const PAGE_IDS = PAGES.map(([k]) => k);
 export const IDLE_BACK_MS = 2 * 60 * 1000;   // a page other than Today goes back to Today after 2 minutes untouched
 
@@ -127,4 +127,26 @@ export function starCheer(kid, n = Math.floor(Math.random() * CHEERS.length)) {
   const left = kid ? Math.max(0, (kid.goal || 0) - (kid.stars || 0)) : 1;
   if (kid && left === 0) return { big: `GOAL! ${name}!`, small: kid.prize ? `${kid.prize} time! 🎉` : 'You did it! 🎉', goal: true };
   return { big: `${CHEERS[Math.abs(n) % CHEERS.length]}, ${name}!`, small: `${left} more ${left === 1 ? 'star' : 'stars'}${kid && kid.prize ? ` for ${kid.prize}` : ' to go'}`, goal: false };
+}
+
+/* ---------- 0.106.0 the morning heads-up: one line at the top of Today, 5–11am ---------- */
+/** → '' outside the morning, else e.g. "Dentist 10:30 · Bin day · 4°, wear a coat". `upcoming` items as selectUpcoming makes them. */
+export function morningLine({ upcoming = [], bin = null, weather = null } = {}, now = new Date()) {
+  const h = now.getHours(); if (h < 5 || h >= 11) return '';
+  const fmt = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return ''; const hh = +m[1]; return `${((hh + 11) % 12) + 1}:${m[2]}${hh >= 12 ? 'pm' : ''}`; };
+  const bits = (upcoming || []).filter((u) => u && !u.day).slice(0, 3).map((u) => (u.time ? `${u.label} ${fmt(u.time)}` : u.label));
+  if (bin && bin.day === 'today') bits.push('Bin day');
+  if (weather && typeof weather.temp === 'number') {
+    const wet = /rain|shower|drizzle|sleet|snow|storm/i.test(weather.text || '');
+    const t = Math.round(weather.temp);
+    bits.push(wet ? `${t}°, take a coat ☔` : t <= 8 ? `${t}°, wear a coat 🧥` : t >= 22 ? `${t}°, sun cream 🧴` : `${t}°`);
+  }
+  return bits.join(' · ');
+}
+
+/** Jobs done today for one child → { done, total }. */
+export function jobsDone(kid) {
+  const done = new Set(((kid && kid.jobsDone) || []).map((j) => String(j).toLowerCase()));
+  const jobs = (kid && kid.jobs) || [];
+  return { done: jobs.filter((j) => done.has(String(j).toLowerCase())).length, total: jobs.length };
 }

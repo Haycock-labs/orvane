@@ -1,9 +1,9 @@
 // Run: node tests/display_pages_logic_test.mjs — 0.104.0 kitchen display pages (pure logic).
-import { monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, PAGE_IDS, jobPicture, starCheer } from '../app/js/display-pages-logic.js';
+import { monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, PAGE_IDS, jobPicture, starCheer, morningLine, jobsDone } from '../app/js/display-pages-logic.js';
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-ok(eq(PAGE_IDS, ['today', 'cal', 'chores', 'shop']), 'four pages, Today first');
+ok(eq(PAGE_IDS, ['today', 'cal', 'chores', 'kids', 'shop']), 'pages, Today first (Kids only shows with kids)');
 const jan = monthOf('2026-12-31', 1);
 ok(jan.label === 'January 2027' && jan.y === 2027 && jan.m === 1, 'next month from 31 Dec is January 2027');
 ok(monthOf('2026-12-31', -12).label === 'December 2025' && monthOf('2026-01-15', -1).label === 'December 2025', 'months go back across years');
@@ -68,4 +68,12 @@ ok(c1.big === 'Superstar, Sam!' && c1.small === '3 more stars for Chocolate bar'
 ok(starCheer({ name: 'Sam', goal: 10, stars: 9 }, 0).small === '1 more star to go', 'one more star');
 const g2 = starCheer({ name: 'Sam', goal: 10, stars: 10, prize: 'Toy car' });
 ok(g2.goal && g2.big === 'GOAL! Sam!' && /Toy car time/.test(g2.small), 'goal reached gets its own cheer');
+// 0.106.0 morning heads-up, jobs done
+const at = (h) => new Date(2026, 11, 31, h, 0);
+const up = [{ day: '', time: '10:30', label: 'Dentist' }, { day: '', time: '', label: 'Call Mum' }, { day: 'Tomorrow', time: '09:00', label: 'Swimming' }];
+ok(morningLine({ upcoming: up, bin: { day: 'today' }, weather: { temp: 4.4, text: 'Cloudy' } }, at(8)) === 'Dentist 10:30 · Call Mum · Bin day · 4°, wear a coat 🧥', morningLine({ upcoming: up, bin: { day: 'today' }, weather: { temp: 4.4, text: 'Cloudy' } }, at(8)));
+ok(morningLine({ upcoming: up }, at(11)) === '' && morningLine({ upcoming: up }, at(4)) === '', 'only 5–11am');
+ok(/take a coat ☔/.test(morningLine({ weather: { temp: 12, text: 'Light rain' } }, at(7))) && /sun cream/.test(morningLine({ weather: { temp: 24, text: 'Sunny' } }, at(7))) && morningLine({ weather: { temp: 15, text: 'Cloudy' } }, at(7)) === '15°', 'weather advice');
+ok(morningLine({}, at(7)) === '' && morningLine({ upcoming: [{ day: '', time: '13:00', label: 'Lunch' }] }, at(7)) === 'Lunch 1:00pm', 'nothing → empty; pm times');
+ok(eq(jobsDone({ jobs: ['A', 'B', 'C'], jobsDone: ['a', 'x'] }), { done: 1, total: 3 }) && eq(jobsDone(null), { done: 0, total: 0 }), 'jobs done today');
 console.log(`display_pages_logic: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

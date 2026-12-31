@@ -29,7 +29,7 @@ const fit = (page) => page.evaluate(() => {
     return { ctx, page, errors };
   };
   const { ctx, page, errors } = await open('&theme=day');
-  ok('four tabs, Today picked', (await page.$$eval('.kd-tab', (b) => b.map((x) => x.dataset.page).join(','))) === 'today,cal,chores,shop' && (await page.getAttribute('.kd-tab[data-page="today"]', 'aria-pressed')) === 'true');
+  ok('tabs (Kids because there are kids), Today picked', (await page.$$eval('.kd-tab', (b) => b.map((x) => x.dataset.page).join(','))) === 'today,cal,chores,kids,shop' && (await page.getAttribute('.kd-tab[data-page="today"]', 'aria-pressed')) === 'true');
   ok('tabs count chores/jobs and shopping left', /6/.test(await page.textContent('.kd-tab[data-page="chores"]')) && /5/.test(await page.textContent('.kd-tab[data-page="shop"]')));
   ok('Today still has the three columns', (await page.$$('#kdGrid .kd-card--meals, #kdGrid .kd-card--chores, #kdGrid .kd-card--shop')).length === 3);
 
@@ -114,6 +114,27 @@ const fit = (page) => page.evaluate(() => {
   ok('a database without 044 (star_pin not false): the PIN is still asked', !!(await page.$('#kdSheet [data-spin]')));
   await page.keyboard.press('Escape'); await page.evaluate(() => { window.HivoraDisplay.data.helpers.starPin = false; });
 
+  // 0.106.0: the message, the morning heads-up, the Kids page
+  await page.click('.kd-tab[data-page="today"]'); await page.waitForTimeout(100);
+  ok('the message shows at the top of the display', /Good luck at school today Sam/.test(await page.textContent('.kd-msg')));
+  ok('morning heads-up on Today (10:02): today’s first things', /Today:.*School drop-off 9:15/.test(await page.textContent('.kd-morning')));
+  await page.evaluate(() => { const k = window.HivoraDisplay.data.helpers.kids[0]; k.jobsDone = ['Make my bed']; k.stars = 3; });
+  await page.click('.kd-tab[data-page="kids"]'); await page.waitForTimeout(150);
+  ok('Kids page: Sam big, his prize, jobs as picture buttons', /Sam/.test(await page.textContent('.kd-kid__name')) && /more stars? for Toy car|Toy car time/.test(await page.textContent('.kd-kid__prize')) && (await page.$$('.kd-kjob')).length === 3 && /🛏️/.test(await page.textContent('.kd-kjob')));
+  ok('…and the message still shows, smaller', /Good luck/.test(await page.textContent('.kd-head .kd-msg')));
+  const jobBefore = await page.evaluate(() => window.HivoraDisplay.data.helpers.kids[0].stars);
+  const free = await page.$('.kd-kjob:not(.is-done)'); const fname = await free.getAttribute('data-job'); await free.click(); await page.waitForTimeout(300);
+  ok('tap a big job: done, star counted, party', (await page.getAttribute(`.kd-kjob[data-job="${fname}"]`, 'aria-pressed')) === 'true' && (await page.evaluate(() => window.HivoraDisplay.data.helpers.kids[0].stars)) === jobBefore + 1 && !!(await page.$('#kdParty')));
+  await page.click('#kdParty').catch(() => {});
+  ok('“Jobs today” count goes up', /Jobs today: \d of 3/.test(await page.textContent('.kd-kid__today')));
+  await page.click('[data-kid-sel="k2"]'); await page.waitForTimeout(100);
+  ok('switch to Ella', /Ella/.test(await page.textContent('.kd-kid__name')) && (await page.$$('.kd-kjob')).length === 1);
+  await page.evaluate(() => { window.HivoraDisplay.data.helpers.kids.splice(1, 1); window.HivoraDisplay.render(); });
+  ok('one child: the tab is named after them', (await page.textContent('.kd-tab[data-page="kids"]')).includes('Sam'));
+  await page.evaluate(() => { window.HivoraDisplay.data.message = ''; window.HivoraDisplay.render(); });
+  ok('no message: nothing shown', !(await page.$('.kd-msg')));
+  await page.evaluate(() => { window.HivoraDisplay.data.message = 'Good luck at school today Sam ❤️'; window.HivoraDisplay.render(); });
+
   // back to Today after a while untouched
   await page.evaluate(() => { window.__kdIdleMs = 1500; });
   await page.waitForTimeout(2800);
@@ -129,7 +150,7 @@ const fit = (page) => page.evaluate(() => {
 
   // every page fits the common screens, day and night
   for (const [w, h] of [[1280, 800], [1024, 768], [1920, 1080], [800, 1280]]) {
-    for (const p of ['cal', 'chores', 'shop', 'today']) {
+    for (const p of ['cal', 'chores', 'kids', 'shop', 'today']) {
       const o = await open(`&theme=night&page=${p}`, w, h);
       const f = await fit(o.page);
       ok(`${w}×${h} ${p}: nothing cut off${w > h ? ', no scrolling' : ''}`, !f.bad.length && (w < h || !f.scrolls), JSON.stringify(f));

@@ -24,6 +24,7 @@ export function fakeData(now = new Date()) {
     upcoming: evening
       ? [{ time: '18:30', label: 'Swimming · Sam' }, { time: '19:00', label: 'Put the bins out' }, { day: 'Wed', time: '09:00', label: 'Parents’ evening' }]
       : [{ time: '09:15', label: 'School drop-off' }, { time: '14:00', label: 'Dentist · Sam' }, { time: '15:15', label: 'School pick-up' }],
+    message: 'Good luck at school today Sam ❤️',   // 0.106.0
     // 0.104.0 pages: sample calendar, chores later this week and kitchen stock
     events: (() => { const d = (n) => { const t = new Date(now); t.setDate(t.getDate() + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
       return [{ id: 'e1', kind: 'event', title: 'Dentist · Sam', date: d(0), time: '14:00', repeat: '' }, { id: 'e2', kind: 'event', title: 'Parents’ evening', date: d(2), time: '18:00', repeat: '' },
