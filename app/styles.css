@@ -3851,3 +3851,8 @@ html.is-native a[href^="https://maps.apple.com/"] { display: none !important; } 
 .apk-update__text strong { font-size: calc(16 * var(--fpx)); }
 .apk-update__text span { color: var(--muted); }
 .apk-update__btns { display: flex; gap: calc(8 * var(--spx)); }
+
+/* 0.106.1: "Open the kitchen display here" on tablets and bigger screens (phones pair a separate display instead) */
+.hh-kd__here { display: none; align-items: center; gap: calc(8 * var(--spx)); margin: calc(4 * var(--spx)) 0 calc(10 * var(--spx)); }
+.hh-kd__here .icon, .hh-kd__here svg { width: calc(18 * var(--px)); height: calc(18 * var(--px)); }
+@media (min-width: 700px) { .hh-kd__here { display: inline-flex; } }

@@ -502,7 +502,8 @@ $('#kdFull').addEventListener('click', async () => {
 document.addEventListener('fullscreenchange', syncFs); document.addEventListener('webkitfullscreenchange', syncFs);
 
 /* ---------- offline + updates: the display uses the app's own service worker, and updates itself (no one taps "Update") ---------- */
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))) {
+const inAndroidApp = (() => { try { const C = window.Capacitor; return !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform()); } catch (_) { return false; } })();   // 0.106.1: the APK has no service worker
+if (!inAndroidApp && 'serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))) {
   navigator.serviceWorker.register('../service-worker.js', { scope: '../' }).then((reg) => {
     const take = (w) => w && w.postMessage({ type: 'SKIP_WAITING' });
     if (reg.waiting) take(reg.waiting);
@@ -514,6 +515,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
 }
 
+/* 0.106.1: opened from the app on this tablet (Household › Kitchen display › Open the kitchen display here): a way back */
+if (params.get('from') === 'app') { const x = $('#kdExit'); if (x) { x.hidden = false; x.innerHTML = `${icon('back')}Back to Hivora`; } }
 applyTheme(); applySize();
 if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
 render(); syncFs(); tick(); setInterval(tick, 1000);
