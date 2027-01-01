@@ -253,6 +253,31 @@ export async function addShopping(conn, name) {
   if (error) throw error;
 }
 
+/** 0.107.0: add to kitchen stock from the display. Same name already there (own or shared) → its count goes up.
+ *  → { merged } */
+export async function addStock(conn, { name, cat, count = 1 }) {
+  const nm = tidy(name, 80); if (!nm) throw new Error('empty');
+  const n = Math.max(1, Math.min(999, Math.round(Number(count) || 1)));
+  if (conn.kind === 'token') {
+    const r = await rpc('display_add_stock', { p_token: conn.token, p_name: nm, p_cat: cat || 'other', p_count: n });
+    if (!r || !r.ok) throw new Error((r && r.error) || 'not-saved');
+    return { merged: !!r.merged };
+  }
+  const { client, user } = conn;
+  const have = await client.from('household_info').select('user_id,id,label,value').eq('category', 'stock');
+  if (have.error) throw have.error;
+  const same = (have.data || []).filter((r) => !r.deleted_at && String(r.label).toLowerCase() === nm.toLowerCase())[0];
+  if (same) {
+    let v = {}; try { v = JSON.parse(same.value || '{}'); } catch (_) { v = {}; }
+    const { error } = await client.from('household_info').update({ value: JSON.stringify({ n: Math.min(999, (Number(v.n) || 0) + n), c: v.c || cat || 'other' }), updated_at: new Date().toISOString() })
+      .eq('user_id', same.user_id).eq('id', same.id);
+    if (error) throw error; return { merged: true };
+  }
+  const c = await client.from('circle_members').select('circle_id').eq('user_id', user.id).maybeSingle();
+  const { error } = await client.from('household_info').insert({ user_id: user.id, id: uuid(), category: 'stock', label: nm, value: JSON.stringify({ n, c: cat || 'other' }), circle_id: (c && c.data && c.data.circle_id) || null });
+  if (error) throw error; return { merged: false };
+}
+
 /** Add a calendar event (private to the person, as when added in the app). time '' = all day. */
 export async function addEvent(conn, { title, date, time }) {
   const t = tidy(title, 120); if (!t) throw new Error('empty');

@@ -1,6 +1,7 @@
 // "What's new": after an update, show a short summary once. Also the single list shown in Settings > Help & About.
 // To add a release: put a new entry FIRST in NOTES (version must equal APP.version) with 1-3 short plain lines.
 export const NOTES = [
+  { v: '0.109.0', title: 'Add to the kitchen from the display', lines: ['The kitchen display’s In the kitchen card has an Add button: type the item, pick the aisle and how many.'] },
   { v: '0.108.0', title: 'Meals page and a new Chores page on the kitchen display', lines: ['New Meals page: the week’s breakfast, lunch and tea at a glance, today first.', 'Chores now shows today’s chores and the week ahead, day by day. The kids’ star charts live on the Kids page.'] },
   { v: '0.106.4', title: 'Kitchen display loads again on kiosk browsers', lines: ['Some tablets and kiosk browsers showed “Web page not available” for the kitchen display. Fixed.'] },
   { v: '0.106.3', title: 'Kitchen display button fixed on Android', lines: ['In the Android app, Open the kitchen display here showed a plain page. It now opens the display properly.'] },

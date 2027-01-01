@@ -153,6 +153,13 @@ function installFake() {
     const u = await page.evaluate(() => window.__updates.filter((x) => x.tbl === 'household_info').pop());
     ok('pages: + saves the partner’s shared item, count 2, aisle kept', u && u.ids[0] === 'u2/k2' && JSON.parse(u.patch.value).n === 2 && JSON.parse(u.patch.value).c === 'pantry', JSON.stringify(u));
     ok('pages: the newest message shows at the top', (await page.textContent('.kd-msg')).includes('Love you all') && !(await page.textContent('#kdHead')).includes('Old message'));
+    await page.click('.kd-card--stock [data-add="stock"]'); await page.fill('#kdStockName', 'Pasta'); await page.click('#kdSheet .kd-go'); await page.waitForTimeout(400);
+    const ins = await page.evaluate(() => window.__inserts.filter((x) => x.tbl === 'household_info').pop());
+    ok('pages: Add to the kitchen saves a shared stock row (Cupboard, 1)', ins && ins.row.category === 'stock' && ins.row.label === 'Pasta' && JSON.parse(ins.row.value).n === 1 && JSON.parse(ins.row.value).c === 'pantry' && ins.row.circle_id === 'c1', JSON.stringify(ins));
+    await page.fill('#kdStockName', 'milk'); await page.click('#kdSheet .kd-go'); await page.waitForTimeout(400);
+    const up = await page.evaluate(() => window.__updates.filter((x) => x.tbl === 'household_info').pop());
+    ok('pages: adding Milk again tops up the existing one (2 → 3)', up && up.ids[0] === 'u1/k1' && JSON.parse(up.patch.value).n === 3, JSON.stringify(up));
+    await page.keyboard.press('Escape');
     ok('pages: chores still only chores', !(await page.evaluate(() => window.HivoraDisplay.data.chores.some((c) => c.id === 'k1'))));
     ok('pages: no errors', !errors.length, errors.join(' | '));
     await ctx.close(); }
