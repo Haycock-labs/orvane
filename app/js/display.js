@@ -11,7 +11,7 @@
    ========================================================================== */
 import { mealFocus, MEALS, clockParts, longDate, shortTime, binMessage, resolveTheme, capList, choresSummary, atTime } from './display-logic.js';
 import { fakeData } from './display-fake.js';
-import { connect, loadAll, setChoreDone, loadWeather, addShopping, addEvent, checkVersion, setShoppingGot, removeShopping, clearGot, moneyCall, giveStar, setStock, addStock } from './display-data.js';
+import { connect, loadAll, setChoreDone, loadWeather, addShopping, addEvent, checkVersion, setShoppingGot, removeShopping, clearGot, moneyCall, giveStar, setStock, addStock, planMeal } from './display-data.js';
 import { SHOP_CATEGORIES, guessCategory } from './shopping-logic.js';
 import { PAGES, PAGE_IDS, IDLE_BACK_MS, monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, jobPicture, starCheer, morningLine, jobsDone, choresWeek, mealWeek } from './display-pages-logic.js';
 import { REASONS } from './helpers-logic.js';
@@ -261,13 +261,13 @@ function choresPageHtml(d) {
 /* 0.107.1: the Meals page: this week's meal plan, today first, breakfast / lunch / tea. Planned on the phone. */
 function mealsPageHtml(d) {
   const rows = mealWeek(data.mealPlan || [], ymd(d));
-  const slot = (m) => (m ? `<span class="kd-mw__t">${esc(m.title)}</span>${m.note ? `<small>${esc(m.note)}</small>` : ''}` : '<span class="kd-mw__none">—</span>');
+  const slot = (m) => (m ? `<span class="kd-mw__t">${esc(m.title)}</span>${m.note ? `<small>${esc(m.note)}</small>` : ''}` : `<span class="kd-mw__none">${icon('plus', 'ic kd-mw__plus')}</span>`);
   const planned = rows.reduce((n, r) => n + ['breakfast', 'lunch', 'dinner'].filter((k) => r[k]).length, 0);
   const grid = `<div class="kd-mw" role="table" aria-label="This week’s meals">
       <div class="kd-mw__row kd-mw__row--head" role="row"><span role="columnheader"></span>${rows.map((r) => `<span class="kd-mw__day${r.today ? ' is-today' : ''}" role="columnheader"><b>${esc(r.day)}</b><span>${r.num}</span></span>`).join('')}</div>
-      ${[['breakfast', 'Breakfast', '🥣'], ['lunch', 'Lunch', '🥪'], ['dinner', 'Tea', '🍽️']].map(([k, n, pic]) => `<div class="kd-mw__row" role="row"><span class="kd-mw__slot" role="rowheader"><span aria-hidden="true">${pic}</span>${n}</span>${rows.map((r) => `<span class="kd-mw__cell${r.today ? ' is-today' : ''}${r[k] ? '' : ' is-empty'}" role="cell">${slot(r[k])}</span>`).join('')}</div>`).join('')}
+      ${[['breakfast', 'Breakfast', '🥣'], ['lunch', 'Lunch', '🥪'], ['dinner', 'Tea', '🍽️']].map(([k, n, pic]) => `<div class="kd-mw__row" role="row"><span class="kd-mw__slot" role="rowheader"><span aria-hidden="true">${pic}</span>${n}</span>${rows.map((r) => `<span role="cell" class="kd-mw__td"><button type="button" class="kd-mw__cell${r.today ? ' is-today' : ''}${r[k] ? '' : ' is-empty'}" data-meal-day="${r.date}" data-meal-slot="${k}" aria-label="${esc(`${n}, ${r.day} ${r.num}: ${r[k] ? r[k].title : 'nothing planned'}. Tap to ${r[k] ? 'change' : 'plan'}`)}">${slot(r[k])}</button></span>`).join('')}</div>`).join('')}
     </div>`;
-  const inner = planned ? grid : `${grid}<p class="kd-empty">Nothing planned yet. Plan the week on your phone: Household › Meals.</p>`;
+  const inner = planned ? grid : `${grid}<p class="kd-empty">Nothing planned yet. Tap a box to plan a meal.</p>`;
   return `<div class="kd-col">${card('mealwk', 'meal', 'This week’s meals', inner, planned ? `${planned} planned` : '')}</div>`;
 }
 /* 0.106.0: the Kids page. One child at a time, big enough for a five-year-old: their star chart, their prize, and their
@@ -801,6 +801,7 @@ function sheetHtml() {
       <p class="kd-sheet__msg" role="status">${esc(sheet.msg)}</p>
       <div class="kd-sheet__foot"><button type="button" class="kd-btn" data-sheet-close>Done</button></div>`;
   }
+  if (sheet.kind === 'meal') return mealSheetHtml();
   const days = dayChoices();
   return `<h2 id="kdSheetH">Add to the calendar</h2>
     <form class="kd-form kd-form--event" data-form="event">
@@ -812,14 +813,55 @@ function sheetHtml() {
     <p class="kd-sheet__msg" role="status">${esc(sheet.msg)}</p>
     <div class="kd-sheet__foot"><button type="button" class="kd-btn" data-sheet-close>Cancel</button></div>`;
 }
+/* 0.110.0: plan a meal from the Meals page: tap a box, type it or tap an idea, Save. Clear takes it off. */
+const MEAL_IDEAS = {
+  breakfast: ['Cereal', 'Toast', 'Porridge', 'Eggs on toast', 'Pancakes', 'Fry-up', 'Yoghurt & fruit', 'Bacon sandwiches'],
+  lunch: ['Sandwiches', 'Soup', 'Beans on toast', 'Wraps', 'Jacket potatoes', 'Leftovers', 'Cheese toasties', 'Pasta salad'],
+  dinner: ['Spag bol', 'Chilli', 'Roast dinner', 'Curry', 'Pizza', 'Fish & chips', 'Sausage & mash', 'Stir fry', 'Pasta bake', 'Shepherd’s pie'],
+};
+const SLOT_NAME = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Tea' };
+function mealAt(day, slot) { const m = (data.mealPlan || []).find((x) => x && x.kind === 'plan' && (x.date || x.day) === day && x.slot === slot && x.title); return m ? { title: m.title, note: m.note || '' } : null; }
+function mealIdeas(slot, cur) {
+  const recent = (data.mealPlan || []).filter((m) => m && m.kind === 'plan' && m.slot === slot && m.title).map((m) => m.title);
+  const seen = new Set(); const out = [];
+  for (const t of [...recent, ...(MEAL_IDEAS[slot] || [])]) { const k = t.toLowerCase(); if (seen.has(k) || (cur && k === cur.title.toLowerCase())) continue; seen.add(k); out.push(t); if (out.length >= 10) break; }
+  return out;
+}
+function mealSheetHtml() {
+  const h = dayHeading(sheet.mday, ymd(now())).title; const cur = sheet.mcur; const nm = SLOT_NAME[sheet.mslot];
+  return `<h2 id="kdSheetH">${esc(nm)} · ${esc(h)}</h2>
+    <form class="kd-form" data-form="meal"><input class="kd-input" id="kdMealName" maxlength="80" autocomplete="off" enterkeyhint="done" value="${esc(cur ? cur.title : '')}" placeholder="What’s for ${esc(nm.toLowerCase())}?" aria-label="Meal"><button class="kd-go" type="submit">Save</button></form>
+    <p class="kd-sub">Ideas</p>
+    <div class="kd-chips" aria-label="Meal ideas">${mealIdeas(sheet.mslot, cur).map((t) => `<button type="button" class="kd-chip" data-meal-idea="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <p class="kd-sheet__msg" role="status">${esc(sheet.msg)}</p>
+    <div class="kd-sheet__foot">${cur ? '<button type="button" class="kd-btn kd-btn--clear" data-meal-clear>Clear this meal</button>' : ''}<button type="button" class="kd-btn" data-sheet-close>Cancel</button></div>`;
+}
+async function saveMeal(title) {
+  if (sheet.busy || sheet.kind !== 'meal') return; sheet.busy = true;
+  const { mday: day, mslot: slot, mcur: cur } = sheet; const t = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const note = cur && t && cur.title.toLowerCase() === t.toLowerCase() ? cur.note : '';
+  const local = () => {
+    const rest = (data.mealPlan || []).filter((m) => !(m && m.kind === 'plan' && (m.date || m.day) === day && m.slot === slot));
+    data.mealPlan = t ? [...rest, { id: `m${Date.now()}`, kind: 'plan', date: day, slot, title: t, note }] : rest;
+    if (day === ymd(now()) && data.meals) data.meals = { ...data.meals, [slot]: t ? { title: t, note } : null };
+  };
+  try {
+    if (conn) await planMeal(conn, { day, slot, title: t, note });
+    local(); render(); closeSheet(); if (conn) refresh();
+  } catch (e) {
+    sheet.busy = false;
+    sheetMsg(e && /not_found|function|42883|PGRST202/i.test(String((e && (e.message || e.code)) || '')) ? 'Planning meals from the display isn’t switched on yet. Plan it on your phone for now.' : 'Couldn’t save that. Check the connection and try again.', true);
+  } finally { sheet.busy = false; }
+}
 function openSheet(kind, opener) {
   if (kind === 'money') { if (!money.on) return; moneyReset(); moneyIdle(30 * 1000); }
   const date = opener && opener.dataset && /^\d{4}-\d{2}-\d{2}$/.test(opener.dataset.date || '') ? opener.dataset.date : '';
   Object.assign(sheet, { kind, added: [], msg: '', day: 0, date, busy: false, opener, cat: 'other', catPicked: false, count: 1 });
+  if (kind === 'meal') Object.assign(sheet, { mday: opener.dataset.mealDay, mslot: opener.dataset.mealSlot, mcur: mealAt(opener.dataset.mealDay, opener.dataset.mealSlot) });
   const host = $('#kdSheet'); host.innerHTML = `<div class="kd-sheet__box${kind === 'theme' ? ' kd-sheet__box--wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="kdSheetH">${sheetHtml()}</div>`; host.hidden = false;
   const f = host.querySelector('.kd-input') || host.querySelector('[aria-checked="true"]') || host.querySelector('[data-pin]') || host.querySelector('[data-star-pick]'); if (f) f.focus();
 }
-function closeSheet() { if (sheet.kind === 'money') moneyReset(); const starOpener = sheet.kind === 'star' ? star.opener : ''; if (sheet.kind === 'star') starReset(); const host = $('#kdSheet'); host.hidden = true; host.innerHTML = ''; const o = sheet.opener && document.querySelector(`[data-add="${sheet.kind}"]`); sheet.kind = ''; if (o) o.focus(); else if (starOpener) { const b = document.querySelector(`[data-star="${CSS.escape(starOpener)}"]`); if (b) b.focus(); } }
+function closeSheet() { if (sheet.kind === 'money') moneyReset(); const starOpener = sheet.kind === 'star' ? star.opener : ''; if (sheet.kind === 'star') starReset(); const host = $('#kdSheet'); host.hidden = true; host.innerHTML = ''; const o = sheet.opener && (sheet.kind === 'meal' ? document.querySelector(`[data-meal-day="${sheet.mday}"][data-meal-slot="${sheet.mslot}"]`) : document.querySelector(`[data-add="${sheet.kind}"]`)); sheet.kind = ''; if (o) o.focus(); else if (starOpener) { const b = document.querySelector(`[data-star="${CSS.escape(starOpener)}"]`); if (b) b.focus(); } }
 function sheetMsg(m, err = false) { sheet.msg = m; const el = document.querySelector('.kd-sheet__msg'); if (el) { el.textContent = m; el.classList.toggle('is-err', err); } }
 async function addShopItem(name) {
   const nm = String(name || '').replace(/\s+/g, ' ').trim(); if (!nm || sheet.busy) return false;
@@ -875,6 +917,8 @@ document.addEventListener('click', (e) => {
   if (!sheet.kind) return;
   if (e.target.closest('[data-sheet-close]') || e.target.id === 'kdSheet') { closeSheet(); return; }
   const q = e.target.closest('[data-quick]'); if (q) { addShopItem(q.dataset.quick); return; }
+  const mi = e.target.closest('[data-meal-idea]'); if (mi) { saveMeal(mi.dataset.mealIdea); return; }
+  if (e.target.closest('[data-meal-clear]')) { saveMeal(''); return; }
   const sz = e.target.closest('[data-size]');
   if (sz) { setSize(sz.dataset.size); document.querySelectorAll('[data-size]').forEach((b) => { const on = b === sz; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', String(on)); }); return; }
   const lk = e.target.closest('[data-look]');
@@ -886,6 +930,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('submit', async (e) => {
   const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
+  if (f.dataset.form === 'meal') { const i = $('#kdMealName'); const v = i ? i.value.replace(/\s+/g, ' ').trim() : ''; if (!v) { sheetMsg('Type a meal, or tap one of the ideas.', true); if (i) i.focus(); return; } saveMeal(v); return; }
   if (f.dataset.form === 'shop') { const i = $('#kdAddName'); if (await addShopItem(i.value)) { i.value = ''; i.focus(); } }
   else if (f.dataset.form === 'stock') addStockItem();
   else addEventItem();
@@ -903,6 +948,7 @@ setInterval(() => {
 document.addEventListener('click', async (e) => {
   if (!e.target.closest) return;
   const pg = e.target.closest('[data-page]'); if (pg) { goPage(pg.dataset.page); return; }
+  const mc = e.target.closest('[data-meal-day]'); if (mc && !sheet.kind) { openSheet('meal', mc); return; }
   const ks = e.target.closest('[data-kid-sel]'); if (ks) { kidSel = ks.dataset.kidSel; render(); return; }
   const mv = e.target.closest('[data-cal-move]'); if (mv) { calOffset = Math.max(-12, Math.min(12, calOffset + Number(mv.dataset.calMove))); calSel = ''; render(); const again = document.querySelector(`[data-cal-move="${mv.dataset.calMove}"]`); if (again) again.focus({ preventScroll: true }); return; }
   if (e.target.closest('[data-cal-today]')) { calOffset = 0; calSel = ''; render(); return; }

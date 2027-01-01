@@ -319,3 +319,29 @@ export async function moneyCall(conn, pin = null) {
   if (r.ok) return { ok: true, figures: r.figures || {}, updatedAt: r.updated_at || '' };
   return { ok: false, error: r.error || 'offline', left: r.left, wait: r.wait };
 }
+
+/* 0.110.0: plan a meal from the display's Meals page. One meal per box: changes the box's meal (own or shared), an empty
+   title clears it. Token mode: migration 047's display_plan_meal. → { action: 'added' | 'changed' | 'cleared' | 'none' } */
+export async function planMeal(conn, { day, slot, title, note = '' }) {
+  const t = tidy(title, 80); const nt = tidy(note, 200);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '') || !['breakfast', 'lunch', 'dinner'].includes(slot)) throw new Error('bad');
+  if (conn.kind === 'token') {
+    const r = await rpc('display_plan_meal', { p_token: conn.token, p_day: day, p_slot: slot, p_title: t, p_note: nt });
+    if (!r || !r.ok) throw new Error((r && r.error) || 'not-saved');
+    return { action: r.action, id: r.id };
+  }
+  const { client, user } = conn; const at = new Date().toISOString();
+  const have = await client.from('meals').select('user_id,id,updated_at').eq('kind', 'plan').eq('day', day).eq('slot', slot).is('deleted_at', null);
+  if (have.error) throw have.error;
+  const same = (have.data || []).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+  if (same) {
+    const patch = t ? { title: t, note: nt, recipe_id: null, updated_at: at } : { deleted_at: at, updated_at: at };
+    const { error } = await client.from('meals').update(patch).eq('user_id', same.user_id).eq('id', same.id);
+    if (error) throw error; return { action: t ? 'changed' : 'cleared', id: same.id };
+  }
+  if (!t) return { action: 'none' };
+  const c = await client.from('circle_members').select('circle_id').eq('user_id', user.id).maybeSingle();
+  const id = uuid();
+  const { error } = await client.from('meals').insert({ user_id: user.id, id, kind: 'plan', title: t, day, slot, note: nt, circle_id: (c && c.data && c.data.circle_id) || null });
+  if (error) throw error; return { action: 'added', id };
+}

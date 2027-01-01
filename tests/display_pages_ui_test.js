@@ -72,7 +72,28 @@ const fit = (page) => page.evaluate(() => {
   ok('Meals: 7 days × breakfast/lunch/tea, today marked, gaps shown as —', (await page.$$('.kd-mw__row--head .kd-mw__day')).length === 7 && /Today/.test(await page.textContent('.kd-mw__day.is-today')) && (await page.$$('.kd-mw__cell')).length === 21 && /Spag bol/.test(await page.textContent('.kd-mw')) && /Pizza night/.test(await page.textContent('.kd-mw')) && (await page.$$('.kd-mw__cell.is-empty')).length === 10);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-meals.png') });
   await page.evaluate(() => { window.HivoraDisplay.data.mealPlan = []; window.HivoraDisplay.render(); });
-  ok('Meals with nothing planned says where to plan it', /Household › Meals/.test(await page.textContent('.kd-grid--meals')));
+  ok('Meals with nothing planned says to tap a box', /Tap a box to plan a meal/.test(await page.textContent('.kd-grid--meals')));
+  // 0.110.0 plan meals on the display
+  const cell = (day, slot) => `.kd-mw__cell[data-meal-day="${day}"][data-meal-slot="${slot}"]`;
+  const d0 = await page.evaluate(() => document.querySelector('.kd-mw__cell').dataset.mealDay);
+  const d2 = await page.$$eval('.kd-mw__row--head .kd-mw__day', () => document.querySelectorAll('.kd-mw__cell[data-meal-slot="dinner"]')[2].dataset.mealDay);
+  await page.click(cell(d2, 'dinner')); await page.waitForTimeout(150);
+  ok('tap an empty box: "Tea · <day>" sheet with a box, ideas, no Clear', /^Tea · /.test(await page.textContent('#kdSheetH')) && (await page.inputValue('#kdMealName')) === '' && /Chilli/.test(await page.textContent('#kdSheet [aria-label="Meal ideas"]')) && !(await page.$('[data-meal-clear]')));
+  await page.click('#kdSheet [data-meal-idea="Chilli"]'); await page.waitForTimeout(200);
+  ok('tap an idea: saved straight away, sheet closes, box shows it', (await page.$eval('#kdSheet', (e) => e.hidden)) && /Chilli/.test(await page.textContent(cell(d2, 'dinner'))));
+  await page.click(cell(d0, 'breakfast')); await page.waitForTimeout(150);
+  await page.click('#kdSheet .kd-go'); await page.waitForTimeout(100);
+  ok('Save with nothing typed asks for a meal', /Type a meal/.test(await page.textContent('.kd-sheet__msg')));
+  await page.fill('#kdMealName', '  Boiled   eggs '); await page.click('#kdSheet .kd-go'); await page.waitForTimeout(200);
+  ok('type + Save: today’s breakfast set (and Today’s meals card too)', /Boiled eggs/.test(await page.textContent(cell(d0, 'breakfast'))) && (await page.evaluate(() => window.HivoraDisplay.data.meals.breakfast.title)) === 'Boiled eggs');
+  await page.click(cell(d2, 'dinner')); await page.waitForTimeout(150);
+  ok('tap a planned box: it’s filled in, Chilli not repeated in the ideas, Clear shown', (await page.inputValue('#kdMealName')) === 'Chilli' && !(await page.$('#kdSheet [data-meal-idea="Chilli"]')) && !!(await page.$('[data-meal-clear]')));
+  await page.fill('#kdMealName', 'Veggie chilli'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  ok('change it: one meal in the box, not two', /Veggie chilli/.test(await page.textContent(cell(d2, 'dinner'))) && (await page.evaluate((d) => window.HivoraDisplay.data.mealPlan.filter((m) => m.date === d && m.slot === 'dinner').length, d2)) === 1);
+  await page.click(cell(d2, 'dinner')); await page.waitForTimeout(150); await page.click('[data-meal-clear]'); await page.waitForTimeout(200);
+  ok('Clear takes it off', (await page.$eval(cell(d2, 'dinner'), (e) => e.classList.contains('is-empty'))) && (await page.evaluate(() => document.activeElement && document.activeElement.dataset.mealSlot)) === 'dinner');
+  await page.click(cell(d0, 'lunch')); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  ok('Escape closes without saving', (await page.$eval('#kdSheet', (e) => e.hidden)) && (await page.$eval(cell(d0, 'lunch'), (e) => e.classList.contains('is-empty'))));
   await page.click('.kd-tab[data-page="chores"]'); await page.waitForTimeout(150);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-chores.png') });
 
