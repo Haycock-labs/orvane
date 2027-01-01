@@ -1,4 +1,4 @@
-/* 0.104.0 Kitchen display pages: tabs (Today · Calendar · Chores & stars · Shopping & kitchen), a month calendar with a
+/* 0.104.0 Kitchen display pages (0.108.0: Meals page; Chores shows the week, stars moved to Kids): tabs, a month calendar with a
    day panel and "Add to this day", chores this week + big star charts, kitchen stock − / + with "Add to the shopping
    list?" at 0, "+N more" on Today's shopping, and back to Today after 2 minutes untouched. Sample data (no account).
    Run: node tests/display_pages_ui_test.js   Screenshots: SHOTS=/tmp/kd node tests/display_pages_ui_test.js */
@@ -29,8 +29,8 @@ const fit = (page) => page.evaluate(() => {
     return { ctx, page, errors };
   };
   const { ctx, page, errors } = await open('&theme=day');
-  ok('tabs (Kids because there are kids), Today picked', (await page.$$eval('.kd-tab', (b) => b.map((x) => x.dataset.page).join(','))) === 'today,cal,chores,kids,shop' && (await page.getAttribute('.kd-tab[data-page="today"]', 'aria-pressed')) === 'true');
-  ok('tabs count chores/jobs and shopping left', /6/.test(await page.textContent('.kd-tab[data-page="chores"]')) && /5/.test(await page.textContent('.kd-tab[data-page="shop"]')));
+  ok('tabs (Kids because there are kids), Today picked', (await page.$$eval('.kd-tab', (b) => b.map((x) => x.dataset.page).join(','))) === 'today,cal,meals,chores,kids,shop' && (await page.getAttribute('.kd-tab[data-page="today"]', 'aria-pressed')) === 'true');
+  ok('tabs count chores, kids’ jobs (on Kids) and shopping left', /3/.test(await page.textContent('.kd-tab[data-page="chores"]')) && /3/.test(await page.textContent('.kd-tab[data-page="kids"]')) && /5/.test(await page.textContent('.kd-tab[data-page="shop"]')));
   ok('Today still has the three columns', (await page.$$('#kdGrid .kd-card--meals, #kdGrid .kd-card--chores, #kdGrid .kd-card--shop')).length === 3);
 
   // Calendar (dates worked out from the page's own clock: run-all freezes it at 2 December)
@@ -61,14 +61,19 @@ const fit = (page) => page.evaluate(() => {
   ok('a past day has no Add button', /Yesterday/.test(await page.textContent('.kd-card--dayp h2')) && !(await page.$('.kd-dayp__add')));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-cal.png') });
 
-  // Chores & stars
+  // 0.107.1 Chores: today's chores + the week ahead; no star charts here (they're on the Kids page)
   await page.click('.kd-tab[data-page="chores"]'); await page.waitForTimeout(150);
-  ok('Chores & stars: today’s chores, this week’s, and each child big', (await page.$$('.kd-grid--chores [data-chore]')).length === 4 && /Change the beds/.test(await page.textContent('.kd-ahead')) && (await page.$$('.kd-grid--chores .kd-lh')).length === 2);
+  ok('Chores: today’s chores, the week ahead day by day, no stars', (await page.$$('.kd-grid--chores [data-chore]')).length === 4 && (await page.$$('.kd-wk__day')).length === 6 && /Tomorrow/.test(await page.textContent('.kd-wk__day')) && /Walk the dog/.test(await page.textContent('.kd-wk__day')) && !(await page.$('.kd-grid--chores .kd-lh, .kd-grid--chores [data-star]')));
+  ok('…repeats show on each day (dog walk daily), one-offs once, with pictures', (await page.$$eval('.kd-wk__list li', (l) => l.filter((x) => /Walk the dog/.test(x.textContent)).length)) === 6 && (await page.$$eval('.kd-wk__list li', (l) => l.filter((x) => /Iron school uniform/.test(x.textContent)).length)) === 1 && /🐕/.test(await page.textContent('.kd-wk__list')));
   await page.click('.kd-grid--chores [data-chore="c3"]'); await page.waitForTimeout(100);
   ok('ticking a chore works here too', (await page.getAttribute('[data-chore="c3"]', 'aria-pressed')) === 'true');
-  await page.click('.kd-grid--chores [data-star="k1"]'); await page.waitForTimeout(150);
-  ok('Star opens the star sheet (PIN still asked)', !(await page.$eval('#kdSheet', (e) => e.hidden)) && /A star for Sam/.test(await page.textContent('#kdSheet')));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  // 0.107.1 Meals: the week's plan, today first
+  await page.click('.kd-tab[data-page="meals"]'); await page.waitForTimeout(150);
+  ok('Meals: 7 days × breakfast/lunch/tea, today marked, gaps shown as —', (await page.$$('.kd-mw__row--head .kd-mw__day')).length === 7 && /Today/.test(await page.textContent('.kd-mw__day.is-today')) && (await page.$$('.kd-mw__cell')).length === 21 && /Spag bol/.test(await page.textContent('.kd-mw')) && /Pizza night/.test(await page.textContent('.kd-mw')) && (await page.$$('.kd-mw__cell.is-empty')).length === 10);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-meals.png') });
+  await page.evaluate(() => { window.HivoraDisplay.data.mealPlan = []; window.HivoraDisplay.render(); });
+  ok('Meals with nothing planned says where to plan it', /Household › Meals/.test(await page.textContent('.kd-grid--meals')));
+  await page.click('.kd-tab[data-page="chores"]'); await page.waitForTimeout(150);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-chores.png') });
 
   // Shopping & kitchen
@@ -91,8 +96,8 @@ const fit = (page) => page.evaluate(() => {
   ok('no question unless it hits 0', !(await page.$('[data-stock-shop]')));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'page-shop.png') });
 
-  // 0.105.0: stars without the PIN, a party, pictures on jobs
-  await page.click('.kd-tab[data-page="chores"]'); await page.waitForTimeout(150);
+  // 0.105.0: stars without the PIN, a party, pictures on jobs (0.107.1: on the Kids page)
+  await page.click('.kd-tab[data-page="kids"]'); await page.waitForTimeout(150);
   ok('jobs have pictures (🪥 for teeth, 🧸 for toys)', /🪥/.test(await page.textContent('[data-star-job="k1"][data-job="Brush teeth"]')) && /🧸/.test(await page.textContent('[data-star-job="k1"][data-job="Put toys away"]')));
   const starsBefore = await page.evaluate(() => window.HivoraDisplay.data.helpers.kids[0].stars);
   await page.click('[data-star-job="k1"][data-job="Brush teeth"]'); await page.waitForTimeout(300);
@@ -150,7 +155,7 @@ const fit = (page) => page.evaluate(() => {
 
   // every page fits the common screens, day and night
   for (const [w, h] of [[1280, 800], [1024, 768], [1920, 1080], [800, 1280]]) {
-    for (const p of ['cal', 'chores', 'kids', 'shop', 'today']) {
+    for (const p of ['cal', 'meals', 'chores', 'kids', 'shop', 'today']) {
       const o = await open(`&theme=night&page=${p}`, w, h);
       const f = await fit(o.page);
       ok(`${w}×${h} ${p}: nothing cut off${w > h ? ', no scrolling' : ''}`, !f.bad.length && (w < h || !f.scrolls), JSON.stringify(f));

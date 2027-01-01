@@ -3,10 +3,10 @@
    No DOM, no network (tests/display_pages_logic_test.mjs). Items are in the app's own shape (mapping.js fromRow).
    ========================================================================== */
 import { onOrAfter, addDays, nextOccurrence } from './recur.js';
-import { choreStatus } from './household-logic.js';
+import { choreStatus, advance } from './household-logic.js';
 import { SHOP_CATEGORIES, SHOP_CATEGORY_KEYS } from './shopping-logic.js';
 
-export const PAGES = [['today', 'Today'], ['cal', 'Calendar'], ['chores', 'Chores & stars'], ['kids', 'Kids'], ['shop', 'Shopping & kitchen']];   // 0.106.0 kids: only shown when there are kids (named after the child when there's one)
+export const PAGES = [['today', 'Today'], ['cal', 'Calendar'], ['meals', 'Meals'], ['chores', 'Chores'], ['kids', 'Kids'], ['shop', 'Shopping & kitchen']];   // 0.106.0 kids: only shown when there are kids (named after the child when there's one); 0.107.1 Meals, and Chores without the stars
 export const PAGE_IDS = PAGES.map(([k]) => k);
 export const IDLE_BACK_MS = 2 * 60 * 1000;   // a page other than Today goes back to Today after 2 minutes untouched
 
@@ -102,11 +102,12 @@ export function todayShopping(items, gotMax = 3) {
 export function tabCounts(data) {
   const chores = (data.chores || []).filter((c) => !c.done).length;
   const kids = ((data.helpers && data.helpers.kids) || []).reduce((n, k) => n + (k.jobs || []).filter((j) => !(k.jobsDone || []).some((d) => d.toLowerCase() === j.toLowerCase())).length, 0);
-  return { chores: chores + kids, shop: (data.shopping || []).filter((i) => !i.got).length };
+  return { chores, kids, shop: (data.shopping || []).filter((i) => !i.got).length };
 }
 
 /* ---------- 0.105.0 kids: pictures on jobs and reasons, and the star party ---------- */
 const PICTURES = [
+  [/coffee|\btea\b|brew/, '☕'], [/cook|bake|tea on|make dinner/, '🍳'], [/iron/, '👔'], [/\bcar\b|petrol/, '🚗'], [/walk/, '🐕'], [/\bbeds?\b|sheets/, '🛏️'], [/bath|toilet|loo/, '🛁'], [/wash on|laundry|washing/, '🧺'],
   [/teeth|tooth/, '🪥'], [/\bbed\b|bedtime|sleep/, '🛏️'], [/toy|lego/, '🧸'], [/table|plate|dish|cutlery/, '🍽️'],
   [/feed|pet|cat|dog|luna|fish|hamster|rabbit/, '🐾'], [/dress|clothes|uniform|pyjama|pajama/, '👕'], [/shoe|sock|coat/, '👟'],
   [/read|book/, '📚'], [/homework|spelling|writ|maths|school/, '✏️'], [/wash|hands|soap/, '🧼'], [/bath|shower/, '🛁'],
@@ -149,4 +150,33 @@ export function jobsDone(kid) {
   const done = new Set(((kid && kid.jobsDone) || []).map((j) => String(j).toLowerCase()));
   const jobs = (kid && kid.jobs) || [];
   return { done: jobs.filter((j) => done.has(String(j).toLowerCase())).length, total: jobs.length };
+}
+
+/* ---------- 0.107.1 the Chores page's week, and the Meals page ---------- */
+const SHORTDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayName = (d, today) => (d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : SHORTDAY[new Date(...d.split('-').map((x, i) => (i === 1 ? +x - 1 : +x))).getDay()]);
+/** The next `days` days after today, each with the chores due that day (repeats included). → [{ date, day, num, items: [{ id, title }] }] */
+export function choresWeek(household, today, days = 6) {
+  const end = addDays(today, days);
+  const out = Array.from({ length: days }, (_, i) => { const d = addDays(today, i + 1); return { date: d, day: dayName(d, today), num: +d.slice(8), items: [] }; });
+  const at = Object.fromEntries(out.map((x) => [x.date, x]));
+  for (const c of household || []) {
+    if (!c || c.kind !== 'chore' || c.deletedAt || !c.due || (c.done && !c.every)) continue;
+    let d = c.due; let guard = 0;
+    if (c.every) while (d <= today && guard++ < 400) d = advance(d, c.every);   // overdue or today's is on the Today list already
+    while (d && d <= end && guard++ < 400) { if (at[d]) at[d].items.push({ id: c.id, title: c.title }); if (!c.every) break; d = advance(d, c.every); }
+  }
+  out.forEach((x) => x.items.sort((a, b) => a.title.localeCompare(b.title)));
+  return out;
+}
+/** Today and the next 6 days of the meal plan. → [{ date, day, num, today, breakfast, lunch, dinner }] (each { title, note } or null) */
+export function mealWeek(plan, today, days = 7) {
+  const rows = Array.from({ length: days }, (_, i) => { const d = addDays(today, i); return { date: d, day: dayName(d, today), num: +d.slice(8), today: i === 0, breakfast: null, lunch: null, dinner: null }; });
+  const at = Object.fromEntries(rows.map((r) => [r.date, r]));
+  for (const m of plan || []) {
+    if (!m || m.kind !== 'plan' || !m.title) continue;
+    const r = at[m.date || m.day]; if (!r || !['breakfast', 'lunch', 'dinner'].includes(m.slot)) continue;
+    if (!r[m.slot]) r[m.slot] = { title: m.title, note: m.note || '' };
+  }
+  return rows;
 }
