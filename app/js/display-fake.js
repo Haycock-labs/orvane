@@ -29,7 +29,14 @@ export function fakeData(now = new Date()) {
     events: (() => { const d = (n) => { const t = new Date(now); t.setDate(t.getDate() + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
       return [{ id: 'e1', kind: 'event', title: 'Dentist · Sam', date: d(0), time: '14:00', repeat: '' }, { id: 'e2', kind: 'event', title: 'Parents’ evening', date: d(2), time: '18:00', repeat: '' },
         { id: 'e3', kind: 'event', title: 'Swimming', date: d(1), time: '18:30', repeat: 'weekly' }, { id: 'e4', kind: 'reminder', title: 'Renew car tax', date: d(9), time: '', repeat: '' }]; })(),
-    mealPlan: [],
+    // 0.107.1 sample week: chores with days (the Chores page) and a meal plan (the Meals page)
+    weekChores: (() => { const d = (n) => { const t = new Date(now); t.setDate(t.getDate() + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+      return [{ id: 'w1', kind: 'chore', title: 'Walk the dog', due: d(1), every: 'daily' }, { id: 'w2', kind: 'chore', title: 'Change the beds', due: d(2), every: 'weekly' },
+        { id: 'w3', kind: 'chore', title: 'Clean the bathroom', due: d(3), every: 'weekly' }, { id: 'w4', kind: 'chore', title: 'Green bin out', due: d(4), every: 'fortnightly' }, { id: 'w5', kind: 'chore', title: 'Iron school uniform', due: d(3), every: '' }]; })(),
+    mealPlan: (() => { const d = (n) => { const t = new Date(now); t.setDate(t.getDate() + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+      const m = (n, slot, title, note = '') => ({ kind: 'plan', date: d(n), slot, title, note });
+      return [m(0, 'breakfast', 'Porridge & berries'), m(0, 'lunch', 'Ham sandwiches', 'Packed for school'), m(0, 'dinner', 'Spag bol'), m(1, 'breakfast', 'Pancakes'), m(1, 'dinner', 'Roast chicken'),
+        m(2, 'dinner', 'Fish pie'), m(3, 'lunch', 'Soup & rolls'), m(3, 'dinner', 'Chilli'), m(4, 'dinner', 'Pizza night', 'Homemade'), m(5, 'dinner', 'Sausage & mash'), m(6, 'breakfast', 'Fry-up')]; })(),
     ahead: [{ id: 'a1', title: 'Change the beds', day: 'Sat' }, { id: 'a2', title: 'Clean the bathroom', day: 'Sun' }],
     stock: [
       { id: 'k1', kind: 'stock', title: 'Milk', count: 1, cat: 'dairy' }, { id: 'k2', kind: 'stock', title: 'Baked beans', count: 4, cat: 'pantry' },

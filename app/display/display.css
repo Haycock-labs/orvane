@@ -666,3 +666,37 @@ html[data-kd-size="l"] .kd-meals--live .kd-meal.is-past:not(.is-focus) { display
   :root[data-kd-page]:not([data-kd-page="today"]) .kd-head__side .kd-bin { flex: none; }
   :root[data-kd-page]:not([data-kd-page="today"]) .kd-weather { display: none; }
 }
+
+/* ---------- 0.107.1 Chores page: today + the week ahead; Meals page: the week's plan ---------- */
+.kd-grid--chores { grid-template-columns: 1fr 1.6fr; }
+.kd-grid--meals { grid-template-columns: 1fr; }
+.kd-grid--meals .kd-col > .kd-card { flex: 1; }
+.kd-grid--chores .kd-chore .kd-pic { font-size: 1.6rem; margin-right: 0.2rem; }
+.kd-wk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; overflow: auto; min-height: 0; }
+.kd-wk__day { background: var(--chip); border-radius: 0.9rem; padding: 0.6rem 0.75rem; min-width: 0; }
+.kd-wk__h { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 0.35rem; font-size: 1.15rem; }
+.kd-wk__h span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.kd-wk__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+.kd-wk__list li { display: flex; align-items: center; gap: 0.45rem; font-size: 1.1rem; min-width: 0; overflow-wrap: anywhere; }
+.kd-wk__none { margin: 0; color: var(--muted); font-size: 1rem; }
+.kd-mw { display: grid; gap: 0.45rem; overflow: auto; min-height: 0; }
+.kd-mw__row { display: grid; grid-template-columns: 7.5rem repeat(7, minmax(0, 1fr)); gap: 0.45rem; align-items: stretch; }
+.kd-mw__day { display: flex; flex-direction: column; align-items: center; padding: 0.35rem 0; border-radius: 0.7rem; font-size: 1.1rem; }
+.kd-mw__day span { color: var(--muted); font-size: 0.95rem; }
+.kd-mw__day.is-today { color: var(--accent); font-weight: 700; }
+.kd-mw__day.is-today span { color: inherit; }
+.kd-mw__slot { display: flex; align-items: center; gap: 0.4rem; font-weight: 600; font-size: 1.1rem; }
+.kd-mw__cell { background: var(--chip); border-radius: 0.8rem; padding: 0.6rem; min-height: 5rem; display: flex; flex-direction: column; justify-content: center; gap: 0.2rem; min-width: 0; overflow-wrap: anywhere; }
+.kd-mw__cell.is-today { box-shadow: inset 0 0 0 2px var(--accent); }
+.kd-mw__t { font-size: 1.15rem; font-weight: 600; line-height: 1.2; }
+.kd-mw__cell small { color: var(--muted); font-size: 0.9rem; }
+.kd-mw__none { color: var(--muted); text-align: center; }
+@media (max-width: 900px) { .kd-wk { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kd-mw__row { grid-template-columns: 5.5rem repeat(7, minmax(0, 1fr)); } .kd-mw__t { font-size: 1rem; } }
+.kd-wk, .kd-mw { flex: 1; }
+.kd-wk { grid-auto-rows: 1fr; }
+.kd-mw { grid-template-rows: auto repeat(3, 1fr); }
+.kd-mw__cell { min-height: 4.5rem; }
+.kd-mw__t { font-size: clamp(1.05rem, 1.6vw, 1.5rem); }
+.kd-wk__h { font-size: 1.35rem; }
+.kd-wk__list li { font-size: 1.3rem; }
+.kd-wk__list { gap: 0.45rem; }

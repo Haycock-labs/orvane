@@ -12,7 +12,7 @@
 import { mealFocus, MEALS, clockParts, longDate, shortTime, binMessage, resolveTheme, capList, choresSummary, atTime } from './display-logic.js';
 import { fakeData } from './display-fake.js';
 import { connect, loadAll, setChoreDone, loadWeather, addShopping, addEvent, checkVersion, setShoppingGot, removeShopping, clearGot, moneyCall, giveStar, setStock } from './display-data.js';
-import { PAGES, PAGE_IDS, IDLE_BACK_MS, monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, jobPicture, starCheer, morningLine, jobsDone } from './display-pages-logic.js';
+import { PAGES, PAGE_IDS, IDLE_BACK_MS, monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, jobPicture, starCheer, morningLine, jobsDone, choresWeek, mealWeek } from './display-pages-logic.js';
 import { REASONS } from './helpers-logic.js';
 import { ymd, upWhen, isNight, DISPLAY_THEMES, THEME_IDS } from './display-logic.js';
 import { getToken, forgetToken, showPairing } from './display-pair.js';
@@ -211,7 +211,7 @@ function helpersHtml() {
 
 /* ---------- 0.104.0 pages ---------- */
 function tabsHtml() {
-  const n = tabCounts(data); const count = { chores: n.chores, shop: n.shop };
+  const n = tabCounts(data); const count = { chores: n.chores, kids: n.kids, shop: n.shop };   // 0.107.1 kids' jobs count on the Kids tab
   const kids = (data.helpers && data.helpers.kids) || [];
   return PAGES.filter(([k]) => k !== 'kids' || kids.length).map(([k, n]) => [k, k === 'kids' && kids.length === 1 ? kids[0].name : n]).map(([k, name]) => `<button type="button" class="kd-tab${k === page ? ' is-on' : ''}" data-page="${k}" aria-pressed="${k === page}">${k === 'today' ? icon('home') : ''}<span class="kd-tab__l">${esc(name)}</span><span class="kd-tab__s" aria-hidden="true">${esc(name.split(' ')[0])}</span>${count[k] ? `<span class="kd-tab__n" aria-label="${count[k]} to do">${count[k]}</span>` : ''}</button>`).join('');
 }
@@ -243,14 +243,31 @@ function calHtml(d) {
       ${sel >= today ? `<button type="button" class="kd-go kd-dayp__add" data-add="event" data-date="${sel}">${icon('plus')}Add to this day</button>` : ''}
     </section>`;
 }
+/* 0.107.1: the Chores page is about the house (the kids' star charts have their own page): today's chores to tick, and the
+   week ahead, day by day, with a picture for each. */
 function choresPageHtml(d) {
   const today = ymd(d);
-  const ahead = data.household ? choresAhead(data.household, today) : (data.ahead || []);
-  const rows = (data.chores || []).map((c) => `<li><button type="button" class="kd-chore${c.done ? ' is-done' : ''}" data-chore="${esc(c.id)}" aria-pressed="${c.done}">
-      <span class="kd-tick" aria-hidden="true">${c.done ? icon('check', 'ic kd-tick__ic') : ''}</span><span class="kd-chore__t">${esc(c.title)}</span>${c.who ? `<span class="kd-who">${esc(c.who)}</span>` : ''}</button></li>`).join('');
-  const aheadHtml = ahead.length ? `<p class="kd-sub">Coming up this week</p><ul class="kd-list kd-ahead">${ahead.map((c) => `<li><span class="kd-ahead__t">${esc(c.title)}</span><span class="kd-who">${esc(c.day)}</span></li>`).join('')}</ul>` : '';
-  const left = card('chores', 'check', 'Chores today', `<div class="kd-scroll">${rows ? `<ul class="kd-list kd-chores">${rows}</ul>` : '<p class="kd-empty">No chores today.</p>'}${aheadHtml}</div>`, esc(choresSummary(data.chores)));
-  return `<div class="kd-col">${left}</div><div class="kd-col kd-col--kids">${helpersHtml()}</div>`;
+  const week = choresWeek([...(data.household || []), ...(data.weekChores || [])], today);
+  const rows = (data.chores || []).map((c) => `<li><button type="button" class="kd-chore${c.done ? ' is-done' : ''}${c.overdue ? ' is-late' : ''}" data-chore="${esc(c.id)}" aria-pressed="${c.done}">
+      <span class="kd-tick" aria-hidden="true">${c.done ? icon('check', 'ic kd-tick__ic') : ''}</span><span class="kd-pic" aria-hidden="true">${jobPicture(c.title)}</span><span class="kd-chore__t">${esc(c.title)}</span>${c.overdue ? '<span class="kd-late">Overdue</span>' : ''}${c.who ? `<span class="kd-who">${esc(c.who)}</span>` : ''}</button></li>`).join('');
+  const left = card('chores', 'check', 'Today', `<div class="kd-scroll">${rows ? `<ul class="kd-list kd-chores">${rows}</ul>` : '<p class="kd-empty">No chores today. 🎉</p>'}</div>`, esc(choresSummary(data.chores)));
+  const total = week.reduce((n, x) => n + x.items.length, 0);
+  const cols = week.map((x) => `<div class="kd-wk__day"><p class="kd-wk__h"><b>${esc(x.day)}</b><span>${x.num}</span></p>
+      ${x.items.length ? `<ul class="kd-wk__list">${x.items.map((c) => `<li><span class="kd-pic" aria-hidden="true">${jobPicture(c.title)}</span>${esc(c.title)}</li>`).join('')}</ul>` : '<p class="kd-wk__none">Nothing</p>'}</div>`).join('');
+  const right = card('week', 'cal', 'The week ahead', week.length ? `<div class="kd-wk">${cols}</div>` : '<p class="kd-empty">Add chores with a day on your phone (Household › Chores) and they show here.</p>', total ? `${total} ${total === 1 ? 'chore' : 'chores'}` : '');
+  return `<div class="kd-col">${left}</div><div class="kd-col">${right}</div>`;
+}
+/* 0.107.1: the Meals page: this week's meal plan, today first, breakfast / lunch / tea. Planned on the phone. */
+function mealsPageHtml(d) {
+  const rows = mealWeek(data.mealPlan || [], ymd(d));
+  const slot = (m) => (m ? `<span class="kd-mw__t">${esc(m.title)}</span>${m.note ? `<small>${esc(m.note)}</small>` : ''}` : '<span class="kd-mw__none">—</span>');
+  const planned = rows.reduce((n, r) => n + ['breakfast', 'lunch', 'dinner'].filter((k) => r[k]).length, 0);
+  const grid = `<div class="kd-mw" role="table" aria-label="This week’s meals">
+      <div class="kd-mw__row kd-mw__row--head" role="row"><span role="columnheader"></span>${rows.map((r) => `<span class="kd-mw__day${r.today ? ' is-today' : ''}" role="columnheader"><b>${esc(r.day)}</b><span>${r.num}</span></span>`).join('')}</div>
+      ${[['breakfast', 'Breakfast', '🥣'], ['lunch', 'Lunch', '🥪'], ['dinner', 'Tea', '🍽️']].map(([k, n, pic]) => `<div class="kd-mw__row" role="row"><span class="kd-mw__slot" role="rowheader"><span aria-hidden="true">${pic}</span>${n}</span>${rows.map((r) => `<span class="kd-mw__cell${r.today ? ' is-today' : ''}${r[k] ? '' : ' is-empty'}" role="cell">${slot(r[k])}</span>`).join('')}</div>`).join('')}
+    </div>`;
+  const inner = planned ? grid : `${grid}<p class="kd-empty">Nothing planned yet. Plan the week on your phone: Household › Meals.</p>`;
+  return `<div class="kd-col">${card('mealwk', 'meal', 'This week’s meals', inner, planned ? `${planned} planned` : '')}</div>`;
 }
 /* 0.106.0: the Kids page. One child at a time, big enough for a five-year-old: their star chart, their prize, and their
    jobs as huge picture buttons (tap = done, with the star party). Grown-ups' stuff stays on the other pages. */
@@ -296,7 +313,7 @@ function render() {
   if (page === 'kids' && !((data.helpers && data.helpers.kids) || []).length) page = 'today';
   document.documentElement.dataset.kdPage = page;
   $('#kdGrid').className = `kd-grid kd-grid--${page}`;
-  $('#kdGrid').innerHTML = page === 'cal' ? calHtml(d) : page === 'chores' ? choresPageHtml(d) : page === 'kids' ? kidsPageHtml() : page === 'shop' ? shopPageHtml()
+  $('#kdGrid').innerHTML = page === 'cal' ? calHtml(d) : page === 'chores' ? choresPageHtml(d) : page === 'meals' ? mealsPageHtml(d) : page === 'kids' ? kidsPageHtml() : page === 'shop' ? shopPageHtml()
     : `<div class="kd-col kd-col--a">${mealsHtml(d)}${upcomingHtml()}</div>
     <div class="kd-col kd-col--b${data.helpers && data.helpers.kids && data.helpers.kids.length ? ' kd-col--kids' : ''}">${choresHtml()}${helpersHtml()}</div>
     <div class="kd-col kd-col--shop">${shoppingHtml()}</div>`;

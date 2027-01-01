@@ -1,9 +1,9 @@
 // Run: node tests/display_pages_logic_test.mjs — 0.104.0 kitchen display pages (pure logic).
-import { monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, PAGE_IDS, jobPicture, starCheer, morningLine, jobsDone } from '../app/js/display-pages-logic.js';
+import { monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, PAGE_IDS, jobPicture, starCheer, morningLine, jobsDone, choresWeek, mealWeek } from '../app/js/display-pages-logic.js';
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-ok(eq(PAGE_IDS, ['today', 'cal', 'chores', 'kids', 'shop']), 'pages, Today first (Kids only shows with kids)');
+ok(eq(PAGE_IDS, ['today', 'cal', 'meals', 'chores', 'kids', 'shop']), 'pages, Today first (Kids only shows with kids)');
 const jan = monthOf('2026-12-31', 1);
 ok(jan.label === 'January 2027' && jan.y === 2027 && jan.m === 1, 'next month from 31 Dec is January 2027');
 ok(monthOf('2026-12-31', -12).label === 'December 2025' && monthOf('2026-01-15', -1).label === 'December 2025', 'months go back across years');
@@ -58,8 +58,8 @@ const ts = todayShopping(items);
 ok(ts.need.length === 1 && ts.got.length === 3 && ts.moreGot === 2 && ts.gotCount === 5, 'Today: all to get, 3 got, +2 more');
 ok(todayShopping(items, Infinity).moreGot === 0 && todayShopping(items, Infinity).got.length === 5, 'Shopping page: every got item');
 
-ok(eq(tabCounts({ chores: [{ done: false }, { done: true }], helpers: { kids: [{ jobs: ['A', 'B'], jobsDone: ['a'] }] }, shopping: [{ got: false }, { got: true }, { got: false }] }), { chores: 2, shop: 2 }), 'tab counts');
-ok(eq(tabCounts({}), { chores: 0, shop: 0 }), 'tab counts with nothing');
+ok(eq(tabCounts({ chores: [{ done: false }, { done: true }], helpers: { kids: [{ jobs: ['A', 'B'], jobsDone: ['a'] }] }, shopping: [{ got: false }, { got: true }, { got: false }] }), { chores: 1, kids: 1, shop: 2 }), 'tab counts (0.108.0: kids’ jobs on their own tab)');
+ok(eq(tabCounts({}), { chores: 0, kids: 0, shop: 0 }), 'tab counts with nothing');
 // 0.105.0 pictures and cheers
 ok(jobPicture('Brush my teeth') === '🪥' && jobPicture('Feed Luna') === '🐾' && jobPicture('Clean my toys up') === '🧸' && jobPicture('Clean the table') === '🍽️' && jobPicture('Make my bed') === '🛏️', 'job pictures: ' + ['Brush my teeth', 'Feed Luna', 'Clean my toys up', 'Clean the table', 'Make my bed'].map(jobPicture).join(''));
 ok(jobPicture('Kind') === '💛' && jobPicture('Homework') === '✏️' && jobPicture('Got dressed') === '👕' && jobPicture('Juggling') === '⭐' && jobPicture('') === '⭐', 'reasons, and a star for anything else');
@@ -76,4 +76,18 @@ ok(morningLine({ upcoming: up }, at(11)) === '' && morningLine({ upcoming: up },
 ok(/take a coat ☔/.test(morningLine({ weather: { temp: 12, text: 'Light rain' } }, at(7))) && /sun cream/.test(morningLine({ weather: { temp: 24, text: 'Sunny' } }, at(7))) && morningLine({ weather: { temp: 15, text: 'Cloudy' } }, at(7)) === '15°', 'weather advice');
 ok(morningLine({}, at(7)) === '' && morningLine({ upcoming: [{ day: '', time: '13:00', label: 'Lunch' }] }, at(7)) === 'Lunch 1:00pm', 'nothing → empty; pm times');
 ok(eq(jobsDone({ jobs: ['A', 'B', 'C'], jobsDone: ['a', 'x'] }), { done: 1, total: 3 }) && eq(jobsDone(null), { done: 0, total: 0 }), 'jobs done today');
+// 0.108.0 the Chores page's week and the Meals page (today = Fri 2027-01-01)
+{ const h = [{ id: '1', kind: 'chore', title: 'Make coffee', due: '2027-01-02', every: 'daily' }, { id: '2', kind: 'chore', title: 'Green bin', due: '2027-01-05', every: 'fortnightly' },
+    { id: '3', kind: 'chore', title: 'Beds', due: '2026-12-27', every: 'weekly' }, { id: '4', kind: 'chore', title: 'Once', due: '2027-01-04' }, { id: '5', kind: 'chore', title: 'Done once', due: '2027-01-03', done: true },
+    { id: '6', kind: 'chore', title: 'Gone', due: '2027-01-03', deletedAt: 'x' }, { id: '7', kind: 'chore', title: 'Anytime' }, { id: '8', kind: 'note', title: 'Not a chore', due: '2027-01-03' }];
+  const w = choresWeek(h, '2027-01-01'); const names = w.map((d) => d.items.map((i) => i.title).join('/'));
+  ok(w.length === 6 && w[0].day === 'Tomorrow' && w[0].date === '2027-01-02' && w[1].day === 'Sun' && w[5].num === 7, 'week ahead: the 6 days after today, named');
+  ok(eq(names, ['Make coffee', 'Beds/Make coffee', 'Make coffee/Once', 'Green bin/Make coffee', 'Make coffee', 'Make coffee']), 'daily every day, overdue weekly moves on to its next day, one-off once; done/deleted/undated/other kinds left out');
+  ok(choresWeek([], '2027-01-01').every((d) => d.items.length === 0) && choresWeek(null, '2027-01-01').length === 6, 'no chores: empty days'); }
+{ const p = [{ kind: 'plan', title: 'Fish pie', date: '2027-01-01', slot: 'dinner' }, { kind: 'plan', title: 'Porridge', day: '2027-01-03', slot: 'breakfast', note: 'oats' },
+    { kind: 'plan', title: 'Too late', date: '2027-01-08', slot: 'dinner' }, { kind: 'plan', title: 'Past', date: '2026-12-31', slot: 'dinner' }, { kind: 'recipe', title: 'Not planned', date: '2027-01-02', slot: 'dinner' },
+    { kind: 'plan', title: 'Second tea', date: '2027-01-01', slot: 'dinner' }, { kind: 'plan', title: 'Snack', date: '2027-01-02', slot: 'snack' }];
+  const m = mealWeek(p, '2027-01-01');
+  ok(m.length === 7 && m[0].today && m[0].day === 'Today' && !m[1].today && m[6].date === '2027-01-07', 'meals: today + 6 days');
+  ok(m[0].dinner.title === 'Fish pie' && eq(m[2].breakfast, { title: 'Porridge', note: 'oats' }) && m.every((r) => !r.lunch) && !m[1].dinner, 'meals: slots filled (day or date), first one wins, other kinds/slots/days left out'); }
 console.log(`display_pages_logic: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
