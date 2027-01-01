@@ -707,3 +707,14 @@ html[data-kd-size="l"] .kd-meals--live .kd-meal.is-past:not(.is-focus) { display
 .kd-stockadd__row { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; }
 .kd-stockadd__row .kd-sub { margin: 0; }
 .kd-stockadd__row .kd-go { margin-left: auto; min-width: 9rem; }
+
+/* ---------- 0.110.0 plan meals on the display: each box is a button ---------- */
+.kd-mw__td { display: flex; min-width: 0; }
+button.kd-mw__cell { flex: 1; width: 100%; border: 0; font: inherit; color: var(--text); text-align: left; cursor: pointer; align-items: flex-start; }
+button.kd-mw__cell:active { transform: scale(0.98); }
+button.kd-mw__cell:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.kd-mw__cell.is-empty { align-items: center; }
+.kd-mw__none { display: flex; width: 100%; justify-content: center; }
+.kd-mw__plus { width: 1.6rem; height: 1.6rem; opacity: 0.45; }
+.kd-btn--clear { margin-right: auto; }
+html[data-kd="day"] .kd-btn--clear { color: #b3261e; } html[data-kd="night"] .kd-btn--clear { color: #ff8a80; }

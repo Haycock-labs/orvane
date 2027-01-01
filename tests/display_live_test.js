@@ -40,7 +40,7 @@ function installFake() {
     const b = {
       select() { return b; }, order() { return b; }, limit() { return b; },
       eq(k, v) { filters.push((r) => r[k] === v); return b; }, neq(k, v) { filters.push((r) => r[k] !== v); return b; }, in(k, v) { filters.push((r) => v.includes(r[k])); return b; },   // in(): 0.104.0
-      is(k, v) { filters.push((r) => (r[k] ?? null) === v); return b; }, gte() { return b; }, or() { return b; },
+      is(k, v) { filters.push((r) => (r[k] ?? null) === v); return b; }, gte() { return b; }, lte() { return b; }, or() { return b; },   // lte: 0.110.0 (meals)
       update(p) { patch = p; return b; },
       insert(row) { window.__inserts = (window.__inserts || []).concat([{ tbl, row }]); db[tbl].push({ created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null, checked: false, ...row }); return Promise.resolve({ data: null, error: null }); },
       maybeSingle() { const r = rows.filter((x) => filters.every((f) => f(x))); return Promise.resolve({ data: r[0] || null, error: null }); },
@@ -162,6 +162,29 @@ function installFake() {
     await page.keyboard.press('Escape');
     ok('pages: chores still only chores', !(await page.evaluate(() => window.HivoraDisplay.data.chores.some((c) => c.id === 'k1'))));
     ok('pages: no errors', !errors.length, errors.join(' | '));
+    await ctx.close(); }
+  // 0.110.0: plan meals on the display (signed in): add a shared meal, change the partner's, clear it
+  { const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await ctx.route(/jsdelivr|open-meteo|supabase\.co/, (r) => r.abort());
+    await ctx.addInitScript(installFake);
+    await ctx.addInitScript(() => { const t = new Date().toISOString(); const d = new Date(); d.setDate(d.getDate() + 1);
+      const tom = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      window.__tom = tom; window.__db.meals = [{ user_id: 'u2', id: 'm2', kind: 'plan', title: 'Fish pie', day: tom, slot: 'dinner', note: '', circle_id: 'c1', created_at: t, updated_at: t, deleted_at: null }]; });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(base + '?theme=day&page=meals'); await page.waitForFunction(() => /Live/.test(document.getElementById('kdStatus').textContent), null, { timeout: 8000 }).catch(() => {});
+    const tom = await page.evaluate(() => window.__tom);
+    ok('meals: partner’s shared tea shows', /Fish pie/.test(await page.textContent(`[data-meal-day="${tom}"][data-meal-slot="dinner"]`)));
+    await page.click(`[data-meal-day="${tom}"][data-meal-slot="lunch"]`); await page.waitForTimeout(150);
+    await page.click('#kdSheet [data-meal-idea="Soup"]'); await page.waitForTimeout(400);
+    const ins = await page.evaluate(() => (window.__inserts || []).filter((x) => x.tbl === 'meals').pop());
+    ok('meals: new meal is mine, shared in the circle, right day and slot', ins && ins.row.user_id === 'u1' && ins.row.circle_id === 'c1' && ins.row.kind === 'plan' && ins.row.title === 'Soup' && ins.row.day === tom && ins.row.slot === 'lunch', JSON.stringify(ins));
+    await page.click(`[data-meal-day="${tom}"][data-meal-slot="dinner"]`); await page.waitForTimeout(150);
+    await page.fill('#kdMealName', 'Roast chicken'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+    let u = await page.evaluate(() => window.__updates.filter((x) => x.tbl === 'meals').pop());
+    ok('meals: changing the partner’s meal updates theirs (no second meal)', u && u.ids[0] === 'u2/m2' && u.patch.title === 'Roast chicken' && (await page.evaluate(() => (window.__inserts || []).filter((x) => x.tbl === 'meals').length)) === 1, JSON.stringify(u));
+    await page.click(`[data-meal-day="${tom}"][data-meal-slot="dinner"]`); await page.waitForTimeout(150); await page.click('[data-meal-clear]'); await page.waitForTimeout(400);
+    u = await page.evaluate(() => window.__updates.filter((x) => x.tbl === 'meals').pop());
+    ok('meals: Clear marks it deleted', u && u.ids[0] === 'u2/m2' && !!u.patch.deleted_at, JSON.stringify(u));
+    ok('meals: no errors', !errors.length, errors.join(' | '));
     await ctx.close(); }
   await browser.close(); server.close();
   let bad = 0; results.forEach(([n, c, d]) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + d)); });
