@@ -12,6 +12,7 @@ const results = []; const ok = (n, c, d = '') => { results.push(!!c); console.lo
 async function signedIn(browser, base, { w, h, plan = 'premium' }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' }); const page = await ctx.newPage(); const errors = [];
   await ctx.route(/supabase\.co|jsdelivr|googletagmanager|googlesyndication/, (r) => r.abort());
+  await ctx.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { App: { addListener() { return Promise.resolve({ remove() {} }); }, getLaunchUrl: async () => undefined } } }; });   // like the Android app (its file server is imitated below)
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base); await page.waitForFunction(() => window.DAYMATE); await page.addScriptTag({ path: path.join(__dirname, 'fake_supabase.js') });
   await page.evaluate(async ({ plan }) => {
