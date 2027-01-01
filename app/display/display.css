@@ -700,3 +700,10 @@ html[data-kd-size="l"] .kd-meals--live .kd-meal.is-past:not(.is-focus) { display
 .kd-wk__h { font-size: 1.35rem; }
 .kd-wk__list li { font-size: 1.3rem; }
 .kd-wk__list { gap: 0.45rem; }
+
+/* ---------- 0.107.0: Add to the kitchen ---------- */
+.kd-form--stock { flex-direction: column; align-items: stretch; gap: 1rem; }
+.kd-chips--aisle { margin: 0; }
+.kd-stockadd__row { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; }
+.kd-stockadd__row .kd-sub { margin: 0; }
+.kd-stockadd__row .kd-go { margin-left: auto; min-width: 9rem; }

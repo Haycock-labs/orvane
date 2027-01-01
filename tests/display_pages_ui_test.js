@@ -140,6 +140,23 @@ const fit = (page) => page.evaluate(() => {
   ok('no message: nothing shown', !(await page.$('.kd-msg')));
   await page.evaluate(() => { window.HivoraDisplay.data.message = 'Good luck at school today Sam ❤️'; window.HivoraDisplay.render(); });
 
+  // 0.107.0: add to the kitchen from the display
+  await page.click('.kd-tab[data-page="shop"]'); await page.waitForTimeout(150);
+  await page.click('.kd-card--stock [data-add="stock"]'); await page.waitForTimeout(150);
+  ok('Add to the kitchen: a text box, aisles, how many', !!(await page.$('#kdStockName')) && (await page.$$('[data-stock-cat]')).length === 10 && (await page.textContent('#kdStockCount')) === '1');
+  await page.fill('#kdStockName', 'Tinned tomatoes'); await page.waitForTimeout(50);
+  ok('…it guesses the aisle from the name (Cupboard)', (await page.getAttribute('[data-stock-cat="pantry"]', 'aria-checked')) === 'true');
+  await page.click('[data-stock-n="1"]'); await page.click('[data-stock-n="1"]'); await page.click('#kdSheet .kd-go'); await page.waitForTimeout(150);
+  ok('Add: on the list with 3, the box clears for the next one', /Added: Tinned tomatoes ×3/.test(await page.textContent('#kdSheet')) && (await page.inputValue('#kdStockName')) === '' && (await page.textContent('#kdStockCount')) === '1'
+    && await page.evaluate(() => { const x = window.HivoraDisplay.data.stock.find((s) => s.title === 'Tinned tomatoes'); return x && x.count === 3 && x.cat === 'pantry'; }));
+  const eggsBefore = await page.evaluate(() => window.HivoraDisplay.data.stock.find((s) => s.title === 'Eggs').count);
+  await page.fill('#kdStockName', 'eggs'); await page.click('[data-stock-cat="other"]'); await page.click('#kdSheet .kd-go'); await page.waitForTimeout(150);
+  ok('same name again (any case): its count goes up, aisle kept', /Topped up/.test(await page.textContent('#kdSheet')) && await page.evaluate((b) => { const x = window.HivoraDisplay.data.stock.filter((s) => s.title.toLowerCase() === 'eggs'); return x.length === 1 && x[0].count === b + 1 && x[0].cat === 'dairy'; }, eggsBefore));
+  await page.click('#kdSheet .kd-go'); await page.waitForTimeout(100);
+  ok('empty name: asks for one', /Type what you’ve got first/.test(await page.textContent('#kdSheet')));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  ok('the kitchen card shows it', /Tinned tomatoes/.test(await page.textContent('.kd-card--stock')));
+
   // back to Today after a while untouched
   await page.evaluate(() => { window.__kdIdleMs = 1500; });
   await page.waitForTimeout(2800);

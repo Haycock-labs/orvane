@@ -11,7 +11,8 @@
    ========================================================================== */
 import { mealFocus, MEALS, clockParts, longDate, shortTime, binMessage, resolveTheme, capList, choresSummary, atTime } from './display-logic.js';
 import { fakeData } from './display-fake.js';
-import { connect, loadAll, setChoreDone, loadWeather, addShopping, addEvent, checkVersion, setShoppingGot, removeShopping, clearGot, moneyCall, giveStar, setStock } from './display-data.js';
+import { connect, loadAll, setChoreDone, loadWeather, addShopping, addEvent, checkVersion, setShoppingGot, removeShopping, clearGot, moneyCall, giveStar, setStock, addStock } from './display-data.js';
+import { SHOP_CATEGORIES, guessCategory } from './shopping-logic.js';
 import { PAGES, PAGE_IDS, IDLE_BACK_MS, monthOf, monthGrid, eventsByDay, dayHeading, choresAhead, stockRows, todayShopping, tabCounts, jobPicture, starCheer, morningLine, jobsDone, choresWeek, mealWeek } from './display-pages-logic.js';
 import { REASONS } from './helpers-logic.js';
 import { ymd, upWhen, isNight, DISPLAY_THEMES, THEME_IDS } from './display-logic.js';
@@ -126,7 +127,7 @@ function headerHtml(d) {
     </div>`;
 }
 function card(id, ic, title, inner, side = '', add = '') {
-  const btn = add ? `<button type="button" class="kd-add" data-add="${add}" aria-label="Add to ${add === 'shop' ? 'the shopping list' : 'the calendar'}">${icon('plus')}Add</button>` : '';
+  const btn = add ? `<button type="button" class="kd-add" data-add="${add}" aria-label="Add to ${add === 'shop' ? 'the shopping list' : add === 'stock' ? 'the kitchen' : 'the calendar'}">${icon('plus')}Add</button>` : '';
   return `<section class="kd-card kd-card--${id}" aria-labelledby="kd-${id}-h"><h2 id="kd-${id}-h">${icon(ic)}<span>${esc(title)}</span>${side ? `<small>${side}</small>` : ''}${btn}</h2>${inner}</section>`;
 }
 function mealsHtml(d) {
@@ -294,13 +295,13 @@ function kidsPageHtml() {
 function stockHtml() {
   if (data.stock === null || data.stock === undefined) return card('stock', 'home', 'In the kitchen', '<p class="kd-empty">Kitchen stock isn’t on this display yet. It comes with the next Hivora update.</p>');
   const rows = stockRows(data.stock);
-  if (!rows.length) return card('stock', 'home', 'In the kitchen', '<p class="kd-empty">Nothing here yet. On your phone, tick things off the shopping list and they land in the kitchen.</p>');
+  if (!rows.length) return card('stock', 'home', 'In the kitchen', '<p class="kd-empty">Nothing here yet. Tap Add, or tick things off the shopping list on your phone and they land here.</p>', '', 'stock');
   const low = rows.filter((r) => r.flag).length;
   const row = (r) => stockAsk === r.id
     ? `<li class="kd-ask"><span class="kd-ask__t">${esc(r.title)} has run out. Add it to the shopping list?</span><button type="button" class="kd-ask__yes" data-stock-shop="${esc(r.id)}">Add</button><button type="button" class="kd-ask__no" data-stock-no>No</button></li>`
     : `<li class="kd-stock${r.flag ? ` is-${r.flag}` : ''}"><span class="kd-stock__name"><small>${esc(r.aisle)}</small>${esc(r.title)}${r.flag ? `<span class="kd-flag kd-flag--${r.flag}">${r.flag === 'out' ? 'Out' : 'Last one'}</span>` : ''}</span>
       <span class="kd-stock__pm"><button type="button" class="kd-pm" data-stock="${esc(r.id)}" data-step="-1" aria-label="One less ${esc(r.title)}"${r.count ? '' : ' disabled'}>${icon('minus')}</button><strong aria-live="polite">${r.count}</strong><button type="button" class="kd-pm" data-stock="${esc(r.id)}" data-step="1" aria-label="One more ${esc(r.title)}">${icon('plus')}</button></span></li>`;
-  return card('stock', 'home', 'In the kitchen', `<div class="kd-scroll"><ul class="kd-list kd-stocks">${rows.map(row).join('')}</ul></div>`, `${rows.length} ${rows.length === 1 ? 'item' : 'items'}${low ? ` · ${low} low` : ''}`);
+  return card('stock', 'home', 'In the kitchen', `<div class="kd-scroll"><ul class="kd-list kd-stocks">${rows.map(row).join('')}</ul></div>`, `${rows.length} ${rows.length === 1 ? 'item' : 'items'}${low ? ` · ${low} low` : ''}`, 'stock');
 }
 function shopPageHtml() { return `<div class="kd-col kd-col--shop">${shoppingHtml(true)}</div><div class="kd-col">${stockHtml()}</div>`; }
 function goPage(p) { if (!PAGE_IDS.includes(p)) return; page = p; calOffset = 0; calSel = ''; stockAsk = ''; render(); const b = document.querySelector(`[data-page="${p}"].kd-tab`); if (b) b.focus({ preventScroll: true }); }
@@ -781,6 +782,18 @@ function sheetHtml() {
       <p class="kd-sheet__msg" role="status">Saved on this display. The night clock still comes on at night.</p>
       <div class="kd-sheet__foot"><button type="button" class="kd-btn" data-sheet-close>Done</button></div>`;
   }
+  if (sheet.kind === 'stock') {   // 0.107.0: add to kitchen stock (the aisle is guessed from the name until you pick one)
+    return `<h2 id="kdSheetH">Add to the kitchen</h2>
+      <form class="kd-form kd-form--stock" data-form="stock">
+        <input class="kd-input" id="kdStockName" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="What have you got? e.g. Baked beans" aria-label="Item">
+        <div class="kd-chips kd-chips--aisle" role="radiogroup" aria-label="Aisle">${SHOP_CATEGORIES.map((c) => `<button type="button" class="kd-chip${c.key === sheet.cat ? ' is-on' : ''}" role="radio" aria-checked="${c.key === sheet.cat}" data-stock-cat="${c.key}">${esc(c.label)}</button>`).join('')}</div>
+        <div class="kd-stockadd__row"><span class="kd-sub">How many</span>
+          <span class="kd-stock__pm"><button type="button" class="kd-pm" data-stock-n="-1" aria-label="One fewer"${sheet.count > 1 ? '' : ' disabled'}>${icon('minus')}</button><strong id="kdStockCount" aria-live="polite">${sheet.count}</strong><button type="button" class="kd-pm" data-stock-n="1" aria-label="One more">${icon('plus')}</button></span>
+          <button class="kd-go" type="submit">Add</button></div>
+      </form>
+      <p class="kd-sheet__msg" role="status">${esc(sheet.msg)}</p>
+      <div class="kd-sheet__foot"><button type="button" class="kd-btn" data-sheet-close>Done</button></div>`;
+  }
   if (sheet.kind === 'shop') {
     return `<h2 id="kdSheetH">Add to the shopping list</h2>
       <form class="kd-form" data-form="shop"><input class="kd-input" id="kdAddName" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="What do you need?" aria-label="Item"><button class="kd-go" type="submit">Add</button></form>
@@ -802,7 +815,7 @@ function sheetHtml() {
 function openSheet(kind, opener) {
   if (kind === 'money') { if (!money.on) return; moneyReset(); moneyIdle(30 * 1000); }
   const date = opener && opener.dataset && /^\d{4}-\d{2}-\d{2}$/.test(opener.dataset.date || '') ? opener.dataset.date : '';
-  Object.assign(sheet, { kind, added: [], msg: '', day: 0, date, busy: false, opener });
+  Object.assign(sheet, { kind, added: [], msg: '', day: 0, date, busy: false, opener, cat: 'other', catPicked: false, count: 1 });
   const host = $('#kdSheet'); host.innerHTML = `<div class="kd-sheet__box${kind === 'theme' ? ' kd-sheet__box--wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="kdSheetH">${sheetHtml()}</div>`; host.hidden = false;
   const f = host.querySelector('.kd-input') || host.querySelector('[aria-checked="true"]') || host.querySelector('[data-pin]') || host.querySelector('[data-star-pick]'); if (f) f.focus();
 }
@@ -816,6 +829,29 @@ async function addShopItem(name) {
     else { data.shopping = [{ id: `s${Date.now()}`, name: nm, got: false }, ...(data.shopping || [])]; render(); }
     sheet.added.push(nm); sheetMsg(`Added: ${sheet.added.join(', ')}`); return true;
   } catch (_) { sheetMsg(`Couldn’t add ${nm}. Check the connection and try again.`, true); return false; }
+  finally { sheet.busy = false; }
+}
+function stockSheetRedraw() {
+  document.querySelectorAll('[data-stock-cat]').forEach((b) => { const on = b.dataset.stockCat === sheet.cat; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', String(on)); });
+  const c = $('#kdStockCount'); if (c) c.textContent = String(sheet.count);
+  const m = document.querySelector('[data-stock-n="-1"]'); if (m) m.disabled = sheet.count <= 1;
+}
+async function addStockItem() {
+  const i = $('#kdStockName'); const nm = i ? i.value.replace(/\s+/g, ' ').trim() : '';
+  if (!nm) { sheetMsg('Type what you’ve got first.', true); if (i) i.focus(); return; }
+  if (sheet.busy) return; sheet.busy = true;
+  const cat = sheet.catPicked ? sheet.cat : guessCategory(nm); const n = sheet.count;
+  try {
+    let merged = false;
+    if (conn) { merged = (await addStock(conn, { name: nm, cat, count: n })).merged; refresh(); }
+    else {
+      const list = data.stock || (data.stock = []); const same = list.find((x) => x.title.toLowerCase() === nm.toLowerCase());
+      if (same) { same.count = Math.min(999, (same.count || 0) + n); merged = true; } else list.push({ id: `k${Date.now()}`, kind: 'stock', title: nm, count: n, cat });
+      render();
+    }
+    sheet.added.push(`${nm}${n > 1 ? ` ×${n}` : ''}`); sheetMsg(`${merged ? 'Topped up' : 'Added'}: ${sheet.added.join(', ')}`);
+    i.value = ''; i.focus(); Object.assign(sheet, { cat: 'other', catPicked: false, count: 1 }); stockSheetRedraw();
+  } catch (e) { sheetMsg(e && /not_found|function|42883/i.test(String(e.message)) ? 'Adding from the display isn’t switched on yet. Add it on your phone for now.' : `Couldn’t add ${nm}. Check the connection and try again.`, true); }
   finally { sheet.busy = false; }
 }
 async function addEventItem() {
@@ -843,15 +879,20 @@ document.addEventListener('click', (e) => {
   if (sz) { setSize(sz.dataset.size); document.querySelectorAll('[data-size]').forEach((b) => { const on = b === sz; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', String(on)); }); return; }
   const lk = e.target.closest('[data-look]');
   if (lk) { setLook(lk.dataset.look); document.querySelectorAll('[data-look]').forEach((b) => b.setAttribute('aria-checked', String(b === lk))); return; }
+  const sc = e.target.closest('[data-stock-cat]'); if (sc) { sheet.cat = sc.dataset.stockCat; sheet.catPicked = true; stockSheetRedraw(); return; }
+  const sn = e.target.closest('[data-stock-n]'); if (sn) { sheet.count = Math.max(1, Math.min(99, sheet.count + Number(sn.dataset.stockN))); stockSheetRedraw(); return; }
   const day = e.target.closest('[data-day]');
   if (day) { sheet.day = Number(day.dataset.day); document.querySelectorAll('[data-day]').forEach((b) => { const on = b === day; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', String(on)); }); }
 });
 document.addEventListener('submit', async (e) => {
   const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
   if (f.dataset.form === 'shop') { const i = $('#kdAddName'); if (await addShopItem(i.value)) { i.value = ''; i.focus(); } }
+  else if (f.dataset.form === 'stock') addStockItem();
   else addEventItem();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.kind) closeSheet(); });
+// 0.107.0: the aisle follows what you type ("Milk" → Dairy & eggs) until you pick one yourself
+document.addEventListener('input', (e) => { if (e.target && e.target.id === 'kdStockName' && !sheet.catPicked) { sheet.cat = guessCategory(e.target.value); stockSheetRedraw(); } });
 
 /* ---------- 0.104.0 pages: tabs, calendar, kitchen stock, and back to Today after 2 minutes untouched ---------- */
 document.addEventListener('pointerdown', () => { lastTouch = Date.now(); }, true);
