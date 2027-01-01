@@ -6,7 +6,7 @@
    IMPORTANT: bump VERSION every time you deploy changed files. That creates
    a fresh cache and tells installed copies of the app that an update exists.
    ========================================================================== */
-const VERSION = 'v0.106.3';
+const VERSION = 'v0.106.4';
 const CACHE = `daymate-app-${VERSION}`;
 
 const APP_SHELL = [
@@ -138,10 +138,22 @@ const APP_SHELL = [
 const SHELL_URLS = new Set(APP_SHELL.map((u) => new URL(u, self.location.href).href));
 const stripQuery = (href) => { const u = new URL(href); u.search = ''; u.hash = ''; return u.href; };
 
+/** A response that came through a redirect, copied without that history (same body, type and status 200). */
+async function clean(res) {
+  if (!res || !res.redirected) return res;
+  return new Response(await res.blob(), { status: 200, statusText: 'OK', headers: res.headers });
+}
+
 async function installShell() {
   const cache = await caches.open(CACHE);
   // cache:'reload' skips the browser's HTTP cache so a new version never installs stale files.
-  await Promise.all(APP_SHELL.map((u) => cache.add(new Request(u, { cache: 'reload' }))));
+  // 0.106.4: hivora.uk answers …/index.html with a redirect to the folder. A cached copy that came through a redirect is
+  // refused by browsers when it answers a page load (Android WebView / kiosk browsers: net::ERR_FAILED), so keep a clean copy.
+  await Promise.all(APP_SHELL.map(async (u) => {
+    const res = await fetch(new Request(u, { cache: 'reload' }));
+    if (!res.ok) throw new Error(`${u}: ${res.status}`);
+    await cache.put(u, await clean(res));
+  }));
   // Consistency check: the downloaded app.js must be the same version as this worker.
   const res = await cache.match('./app.js');
   const found = res ? ((await res.text()).match(/\bversion:\s*'([^']+)'/) || [])[1] : '';
@@ -181,12 +193,13 @@ self.addEventListener('fetch', (event) => {
       // The kitchen display is its own page (./display/); everything else is the app.
       const key = stripQuery(req.url).replace(/\/display\/?$/, '/display/index.html');
       const page = /\/display\/(index\.html)?$/.test(key) ? './display/index.html' : './index.html';
-      const hit = await cache.match(key); if (hit) return hit;
+      const hit = await cache.match(key); if (hit) return clean(hit);   // clean(): copies cached by an older worker through a redirect
       // A page this version doesn't know (e.g. one added in a later release): try the internet first, so it can't be
       // swapped for the app's main page. Offline, or if the site says it doesn't exist, fall back to the cached page.
       const net = await fetch(req).catch(() => null);
       if (net && net.ok) return net;
-      return (await cache.match(page)) || fetch(req);
+      const fallback = await cache.match(page);
+      return fallback ? clean(fallback) : fetch(req);
     })());
     return;
   }

@@ -1,6 +1,7 @@
 // "What's new": after an update, show a short summary once. Also the single list shown in Settings > Help & About.
 // To add a release: put a new entry FIRST in NOTES (version must equal APP.version) with 1-3 short plain lines.
 export const NOTES = [
+  { v: '0.106.4', title: 'Kitchen display loads again on kiosk browsers', lines: ['Some tablets and kiosk browsers showed “Web page not available” for the kitchen display. Fixed.'] },
   { v: '0.106.3', title: 'Kitchen display button fixed on Android', lines: ['In the Android app, Open the kitchen display here showed a plain page. It now opens the display properly.'] },
   { v: '0.106.2', title: 'Fix for a plain-looking page', lines: ['Opening hivora.uk/app without the “/” at the end showed a plain page with no styling. It now fixes the address by itself.'] },
   { v: '0.106.1', title: 'Turn a tablet into the kitchen display', lines: ['On a tablet, Household › Kitchen display › Open the kitchen display here. No code needed, and Back to Hivora takes you back.'] },

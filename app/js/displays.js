@@ -109,7 +109,9 @@ export function initDisplays(DM) {
     // 0.106.1: on a tablet (or any bigger screen), turn this device into the display: it opens with your account, no code.
     // 0.106.3: index.html named in full: inside the Android app an address ending in /display/ is answered with the app's own
     // start page (Capacitor's file server), which then has no styles or pictures.
-    const here = `<a class="btn btn--primary btn--sm hh-kd__here" href="./display/index.html?from=app" data-kd-here>${icon('device')}Open the kitchen display here</a>`;
+    // 0.106.4: …but on the website use ./display/ (hivora.uk redirects …/index.html to the folder).
+    const native = (() => { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (_) { return false; } })();
+    const here = `<a class="btn btn--primary btn--sm hh-kd__here" href="${native ? './display/index.html' : './display/'}?from=app" data-kd-here>${icon('device')}Open the kitchen display here</a>`;
     return `${head}${here}<div class="hh-kd__row"><span class="hh-kd__status" id="hhKdStatus">${esc(status)}</span>
       ${st.open || st.unavailable ? '' : `<button type="button" class="btn btn--primary btn--sm" data-action="kd-setup">Set up display</button>`}
       ${list.length ? '<a class="btn btn--ghost btn--sm" href="#/more/displays">Manage</a>' : ''}</div>

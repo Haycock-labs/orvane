@@ -60,6 +60,7 @@ const txt = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {}
   await page.waitForFunction(() => /1 paired/.test((document.querySelector('#hhKdStatus') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
   ok('the right code pairs it: card shows "1 paired · Kitchen tablet", form closes', /1 paired · Kitchen tablet/.test(await txt(page, '#hhDisplay')) && !(await page.$('#hhKdForm')), await txt(page, '#hhDisplay'));
   ok('…the device row belongs to me, with the name I gave', await page.evaluate(() => { const d = window.__be.settings.display_devices; return d.length === 1 && d[0].owner_id === 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' && d[0].name === 'Kitchen tablet'; }));
+  ok('website: the tablet button links to ./display/ (hivora.uk redirects …/index.html; 0.106.4)', (await page.getAttribute('[data-kd-here]', 'href')) === './display/?from=app');
   // 0.106.0: a message on the display
   ok('message box shows once a display is paired', !!(await page.$('#hhKdMsgIn')) && /stays on the display/.test(await txt(page, '#hhDisplay')));
   await page.fill('#hhKdMsgIn', 'Good luck at school Sam ❤️'); await page.click('[data-action="kd-msg-save"]'); await page.waitForTimeout(150);
