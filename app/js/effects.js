@@ -40,6 +40,32 @@ export function setEffects(on) {
 }
 export function applyEffects() { if (effectsSetting()) R.dataset.fx = 'on'; else delete R.dataset.fx; }
 
+/* ---- Readout for Settings › Appearance › Try effects (0.111.1): what this device sees, in one line ---- */
+const stats = { started: false, screens: 0, rows: 0, sparks: 0, counts: 0 };
+function probe(cls, inner) {
+  const d = document.createElement('div'); d.setAttribute('aria-hidden', 'true'); d.style.cssText = 'position:fixed;left:-99px;top:0;visibility:hidden';
+  d.innerHTML = inner || ''; if (cls) d.className = cls; document.body.appendChild(d);
+  const el = inner ? d.firstElementChild : d; const name = getComputedStyle(el).animationName; d.remove(); return name;
+}
+export function effectsReport() {
+  const bits = [];
+  bits.push(effectsSetting() ? 'switch on' : 'switch off');
+  bits.push(reduced() ? 'phone asks for less motion' : 'motion ok');
+  bits.push(R.dataset.fx === 'on' ? 'fx on' : 'fx missing');
+  const a = probe('fx-in'), b = probe('fx-sparks', '<i></i>');
+  bits.push(a === 'fx-in' && b === 'fx-spark' ? 'styles ok' : `styles ${a}/${b}`);
+  bits.push(stats.started ? 'started' : 'not started');
+  bits.push(`${stats.screens} screens, ${stats.rows} rows, ${stats.sparks} sparks, ${stats.counts} counts`);
+  return bits.join(' · ');
+}
+/** Try effects: always sparks (so you can see it works), and counts a number up in the readout. */
+export function testEffects(btn, out) {
+  const r = btn.getBoundingClientRect();
+  spark(r.left + Math.min(40, r.width / 2), r.top + r.height / 2);
+  stats.sparks++;
+  if (out) out.textContent = effectsReport();
+}
+
 /* ---- Lists settle in (React Bits "Animated List") ---- */
 const ROWS = '.task, .td-list > li, .pl-row, .up, .mn-cat, .mn-txs > li';
 const MAX_ROWS = 12, STEP_MS = 55;
@@ -55,6 +81,7 @@ function settle(scope) {
     el.style.setProperty('--fx-d', (n++ * STEP_MS) + 'ms');
     el.classList.remove('fx-in'); el.classList.add('fx-in');
   }
+  stats.rows += n;
 }
 /* ---- Bars grow in ---- */
 function grow(scope) {
@@ -78,7 +105,7 @@ function countUp(el) {
   if (!(target > 0)) return;
   const dp = m[3] ? m[3].length - 1 : 0;
   const fmt = (v) => m[1] + v.toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp }) + m[4];
-  const run = ++countRun, t0 = performance.now(), dur = 900;
+  const run = ++countRun, t0 = performance.now(), dur = 900; stats.counts++;
   el.setAttribute('aria-label', final); el.classList.add('fx-count');
   const done = () => { if (el.isConnected && el.textContent !== final && el.dataset.fxCounting) el.textContent = final; el.removeAttribute('aria-label'); el.classList.remove('fx-count'); delete el.dataset.fxCounting; };
   el.dataset.fxCounting = '1';
@@ -110,12 +137,14 @@ function spark(x, y) {
 /** When a screen opens: rows settle, bars grow, and on Money the big number counts up. */
 export function playEnter(opts = {}) {
   if (!effectsOn()) return;
+  stats.screens++;
   const v = activeView();
   settle(v);
   if (R.dataset.route === 'money') { grow(v); if (opts.count) countUp(v.querySelector('.mn-hero__big')); }
 }
 
 export function initEffects() {
+  stats.started = true;
   applyEffects();
   let route = R.dataset.route;
   // Runs after the app's own hashchange handler, which has already drawn the new screen: no frame shows the rows before they settle.
@@ -136,7 +165,7 @@ export function initEffects() {
     const on = (t.getAttribute('aria-checked') ?? t.getAttribute('aria-pressed')) === 'true' || t.classList.contains('is-on');
     if (on) return;
     const r = t.getBoundingClientRect();
-    if (r.width) spark(r.left + r.width / 2, r.top + r.height / 2);
+    if (r.width) { spark(r.left + r.width / 2, r.top + r.height / 2); stats.sparks++; }
   }, true);
   // First screen after the app starts (still under the splash screen, so nothing flashes).
   playEnter({ count: true });
