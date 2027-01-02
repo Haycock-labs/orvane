@@ -3856,3 +3856,18 @@ html.is-native a[href^="https://maps.apple.com/"] { display: none !important; } 
 .hh-kd__here { display: none; align-items: center; gap: calc(8 * var(--spx)); margin: calc(4 * var(--spx)) 0 calc(10 * var(--spx)); }
 .hh-kd__here .icon, .hh-kd__here svg { width: calc(18 * var(--px)); height: calc(18 * var(--px)); }
 @media (min-width: 700px) { .hh-kd__here { display: inline-flex; } }
+
+/* ==========================================================================
+   0.111.0 — Effects (js/effects.js). Only while <html data-fx="on">; never with Reduce motion.
+   Inspired by React Bits (Animated List, Click Spark, Count Up) — MIT + Commons Clause,
+   Copyright (c) 2026 David Haz, https://github.com/DavidHDev/react-bits (full notice in js/effects.js).
+   ========================================================================== */
+:root[data-fx="on"] .fx-in { animation: fx-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: var(--fx-d, 0ms); }
+@keyframes fx-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+:root[data-fx="on"] .fx-grow { transform-origin: left center; animation: fx-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: var(--fx-d, 0ms); }
+@keyframes fx-grow { from { transform: scaleX(0); } }
+.fx-count { font-variant-numeric: tabular-nums; }
+.fx-sparks { position: fixed; width: 0; height: 0; pointer-events: none; z-index: 9999; }
+.fx-sparks i { position: absolute; left: calc(-1.5 * var(--px)); top: calc(-8 * var(--px)); width: calc(3 * var(--px)); height: calc(16 * var(--px)); border-radius: 2px; background: var(--c); transform: rotate(var(--a)) translateY(-16px); animation: fx-spark 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+@keyframes fx-spark { 55% { transform: rotate(var(--a)) translateY(-30px); opacity: 1; } 100% { transform: rotate(var(--a)) translateY(-40px) scaleY(0.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fx-in, .fx-grow, .fx-sparks i { animation: none !important; } .fx-sparks { display: none; } }

@@ -31,6 +31,7 @@
   </script>
   <script>/* 0.70.0 Display & Accessibility before first paint (per device). Same rules as js/uiscale.js clean() + vars(). */
     (function () { try { var C = window.Capacitor; if (C && C.isNativePlatform && C.isNativePlatform()) document.documentElement.classList.add('is-native'); } catch (e) {} })();   /* 0.101.0 Android app: js/native.js */
+  (function () { var on = true; try { var f = localStorage.getItem('hivora:effects'); if (f === 'off' || (f === null && navigator.webdriver && localStorage.getItem('hivora:effectsInTests') !== '1')) on = false; } catch (e) {} if (on) document.documentElement.dataset.fx = 'on'; })();   /* 0.111.0 Effects (js/effects.js effectsSetting) */
   (function () { var v = null; try { v = localStorage.getItem('hivora:preview'); if (v === null && navigator.webdriver && localStorage.getItem('hivora:boldInTests') !== '1') v = 'off'; } catch (e) {} if (v === null) v = 'bold'; if (v === 'ledger' || v === 'bold') { document.documentElement.dataset.preview = v; } })();   /* 0.99.6: Bold is the default look (js/preview.js) */   // 0.87.0 / 0.95.0 admin preview looks (js/preview.js PREVIEWS)
     (function () { try { var d = JSON.parse(localStorage.getItem('daymate:display') || 'null'); if (!d || typeof d !== 'object') return;
       var s = Math.round(Number(d.size) / 5) * 5; if (!isFinite(s)) s = 100; s = Math.min(130, Math.max(80, s));

@@ -20,6 +20,7 @@ import { Duplicates } from './duplicates.js';
 import { admin, checkAdmin, loadStats, adminHtml, giftHtml, loadGifts, giveGift, endGift, giftError } from './admin.js';
 import { feedbackLinks } from './feedbackfoot.js';
 import { PREVIEWS, previewId, setPreview, resetPreview, ADMIN_ONLY } from './preview.js';
+import { effectsSetting, setEffects } from './effects.js';
 import { navSettingsHtml, navName } from './navmenu.js';
 import { read as uiRead, save as uiSave, apply as uiApply, summary as uiSummary, TEXT_SIZES, MIN as UI_MIN, MAX as UI_MAX, STEP as UI_STEP, DEFAULTS as UI_DEFAULTS, isDefault as uiIsDefault, effectiveSize as uiEffective } from './uiscale.js';
 
@@ -193,7 +194,7 @@ export function initSettingsHub(DM) {
     weatherOnly() { return weatherSettings(); },
     navigation() { return navSettingsHtml(DM); },
     appearance() {
-      return `<h3 class="group-title">Look</h3><div class="rows">${sw({ action: 'look-bold', icon: 'grid', title: 'Bold look', sub: 'Colour-coded tiles and bigger numbers. Turn off for the classic look.', on: previewId() === 'bold' })}</div>
+      return `<h3 class="group-title">Look</h3><div class="rows">${sw({ action: 'look-bold', icon: 'grid', title: 'Bold look', sub: 'Colour-coded tiles and bigger numbers. Turn off for the classic look.', on: previewId() === 'bold' })}${sw({ action: 'look-effects', icon: 'sparkles', title: 'Effects', sub: 'Gentle animations, like a spark when you tick something off. Your phone’s Reduce motion setting always turns them off.', on: effectsSetting() })}</div>
       ${lookSettingsHtml(DM)}${widgetsSettingsHtml(DM)}${pagesSettingsHtml(DM)}
       <h3 class="group-title">Reset customisation</h3>
       <div class="rows">
@@ -460,6 +461,7 @@ export function initSettingsHub(DM) {
       admin.giftBusy = false; admin.giftMsg = r.ok ? `Gift ended for ${email}.` : giftError(r.error);
       await loadGifts(redraw);
     },
+    'look-effects': () => { setEffects(!effectsSetting()); hub.keep = true; draw(); const b = document.querySelector('[data-action="look-effects"]'); if (b) b.focus(); },   // 0.111.0
     'look-bold': () => { setPreview(previewId() === 'bold' ? '' : 'bold'); hub.keep = true; draw(); const b = document.querySelector('[data-action="look-bold"]'); if (b) b.focus(); },   // 0.99.6
     'admin-preview': (el) => { if (!admin.is) return; const id = (el && el.dataset.id) || 'ledger'; setPreview(previewId() === id ? '' : id); hub.keep = true; draw(); const b = document.querySelector(`[data-action="admin-preview"][data-id="${id}"]`); if (b) b.focus(); },
     /* 0.70.0 Display & Accessibility */
