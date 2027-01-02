@@ -43,6 +43,7 @@ import { initStock } from './stock.js';
 import { initDuplicates } from './duplicates.js';
 import { initNative } from './native.js';
 import { initLocalAlerts } from './local-alerts.js';
+import { initEffects } from './effects.js';
 
 const ready = () => (window.DAYMATE ? Promise.resolve(window.DAYMATE)
   : new Promise((resolve) => window.addEventListener('daymate:ready', () => resolve(window.DAYMATE), { once: true })));
@@ -82,6 +83,7 @@ ready().then((DM) => {
   try { initNative(DM); } catch (err) { console.error('[Hivora] Android app setup failed:', err); }   // 0.101.0 (only inside the Android app)
   try { initLocalAlerts(DM); } catch (err) { console.error('[Hivora] Device alarms failed to start:', err); }   // 0.102.1 (Android without Google services)
   try { initQuickAdd(DM); } catch (err) { console.error('[Hivora] Quick Add failed to start:', err); }
+  try { initEffects(); } catch (err) { console.error('[Hivora] Effects failed to start:', err); }   // 0.111.0 (last, so screens are drawn first)
   try { initHomeWidgets(DM); } catch (err) { console.error('[Hivora] Home dashboard layout failed to start:', err); }
   try { initPageWidgets(DM); } catch (err) { console.error('[Hivora] Page layouts failed to start:', err); }
   try { initWhatsNew(DM); } catch (err) { console.error('[Hivora] What\u2019s new failed to start:', err); }

@@ -1,6 +1,7 @@
 // "What's new": after an update, show a short summary once. Also the single list shown in Settings > Help & About.
 // To add a release: put a new entry FIRST in NOTES (version must equal APP.version) with 1-3 short plain lines.
 export const NOTES = [
+  { v: '0.111.0', title: 'A little more polish', lines: ['Lists settle in when you open a screen, ticking something off gives a small spark, and Money’s big number counts up.', 'Prefer it still? Turn off Effects in Settings › Appearance. Your phone’s Reduce motion setting always turns them off.'] },
   { v: '0.110.0', title: 'Plan meals on the kitchen display', lines: ['On the display’s Meals page, tap a breakfast, lunch or tea box to plan it: type it or tap an idea. Tap it again to change or clear it.'] },
   { v: '0.109.0', title: 'Add to the kitchen from the display', lines: ['The kitchen display’s In the kitchen card has an Add button: type the item, pick the aisle and how many.'] },
   { v: '0.108.0', title: 'Meals page and a new Chores page on the kitchen display', lines: ['New Meals page: the week’s breakfast, lunch and tea at a glance, today first.', 'Chores now shows today’s chores and the week ahead, day by day. The kids’ star charts live on the Kids page.'] },
