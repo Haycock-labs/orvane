@@ -103,6 +103,11 @@ const heroTxt = (page) => page.evaluate(() => (document.querySelector('#view-mon
     const sw = page.locator('[data-action="look-effects"]');
     ok('Settings › Appearance has an Effects switch, on', (await sw.count()) === 1 && (await sw.getAttribute('aria-checked')) === 'true');
     ok('…that mentions Reduce motion', /Reduce motion/.test(await sw.textContent()));
+    const rep0 = await page.textContent('#fxReport');
+    ok('0.111.1: Try effects shows a readout of what this device sees', /switch on · motion ok · fx on · styles ok · started · \d+ screens, \d+ rows, \d+ sparks, \d+ counts/.test(rep0), rep0);
+    await page.click('[data-action="look-effects-test"]'); await page.waitForTimeout(80);
+    ok('…tapping it sparks (8 lines) and updates the readout', (await page.evaluate(() => document.querySelectorAll('.fx-sparks i').length)) === 8 && (await page.textContent('#fxReport')) !== rep0, await page.textContent('#fxReport'));
+    await page.waitForTimeout(700);
     await sw.click(); await page.waitForTimeout(200);
     ok('turning it off: switch off, data-fx gone, saved on this device', (await page.locator('[data-action="look-effects"]').getAttribute('aria-checked')) === 'false' && !(await page.evaluate(() => document.documentElement.dataset.fx)) && (await page.evaluate(() => localStorage.getItem('hivora:effects'))) === 'off');
     await page.reload(); await page.waitForFunction(() => window.DAYMATE); await seed(page);
